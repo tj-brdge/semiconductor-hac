@@ -7,6 +7,12 @@ A rule change must be added here, dated, before it takes effect.
 Each entry ends with a tag: rule change, display only, data input or bug fix. How things work now
 is in `docs/METHOD.md`.
 
+### 2026-12-02 — A start page; the overview reorganised
+The site opens on "Start here": what the tool is, a five-step tour, how to read the labels, and
+what not to conclude. The overview moved to `#/overview`. After the first look at real data the
+overview's tables were cut off beside a crowded side column; the main tables now run full width,
+with three short lists between them. Tag: display only.
+
 ### 2026-12-02 — Qorvo recorded as acquired; ended listings are detected
 Qorvo (QRVO) was acquired by Skyworks on 2026-10-05: each share became 0.960 Skyworks shares
 plus $32.50 in cash (Qorvo's Form 8-K for the completed merger, linked in the coverage list).

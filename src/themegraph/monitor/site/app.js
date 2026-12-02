@@ -1,6 +1,7 @@
 // Themegraph research application. Reads the static feed written by `themegraph
 // monitor refresh` (docs/METHOD.md) and renders:
-//   #/               overview: what is emerging, changing and at risk
+//   #/               start here: how to use the tool
+//   #/overview       what is emerging, changing and at risk
 //   #/themes         theme explorer: sortable, filterable table of every theme
 //   #/theme/<id>     one theme: performance, discussion, companies, evidence, record
 //   #/companies      every company; #/company/<symbol> one company
@@ -24,7 +25,7 @@ const PERIODS = { "3m": ["3M", "3-month", 63], "6m": ["6M", "6-month", 126], "12
 const STATUS = { new: "New", strengthening: "Strengthening", stable: "Stable", cooling: "Cooling", inactive: "Inactive", merged: "Merged" };
 const ROLE = { management_remarks: "Management, prepared remarks", management_answer: "Management, Q&A answer",
   analyst_question: "Analyst question", filing: "SEC filing", ir_document: "Company IR document" };
-const BASIS = { live: ["Live", "live"], reconstructed: ["Simulated", "sim"], mixed: ["Simulated + live", "sim"] };
+const BASIS = { live: ["Live", "live"], reconstructed: ["Simulated", "sim"], mixed: ["Sim + live", "sim"] };
 
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
@@ -83,8 +84,10 @@ function notices(demo = false) {
   }
   const pend = S.index?.pending_snapshots || [];
   if (pend.length) {
-    out.push(`<div class="notice" role="note"><span class="icon" aria-hidden="true">i</span><div><b>${pend.length === 1 ? "One month-end is" : `${pend.length} month-ends are`} waiting for documents.</b> Themes are shown through ${esc(fmtDate(S.index.themes_processed_through))}; ${esc(fmtDate(pend[0].t))} is not processed yet: ${esc(pend[0].reason)}. <a href="#/method#freshness">Details</a></div></div>`);
+    const p0 = pend[0], after = p0.needs_download_after;
+    out.push(`<div class="notice" role="note"><span class="icon" aria-hidden="true">i</span><div><b>Themes are shown through ${esc(fmtDate(S.index.themes_processed_through))}.</b> ${esc(fmtDate(p0.t, true))} is processed once documents have been downloaded ${after ? `on or after ${esc(fmtDate(after))}` : "after it has settled"}, so late filings are included. <a href="#/method#freshness">Details</a></div></div>`);
   }
+
   const late = S.index?.late_documents;
   if (late?.total) {
     out.push(`<div class="notice" role="note"><span class="icon" aria-hidden="true">i</span><div><b>${late.total} documents arrived late.</b> They were eligible for month-ends already processed and are not added to those; they count in later months. <a href="#/method#freshness">Details</a></div></div>`);
@@ -209,6 +212,53 @@ function themeTable(rows, cols, { empty = "No themes.", sort = null, dir = "desc
 const stat = (k, v, s = "", href = "") => `<${href ? `a href="${href}"` : "div"} class="stat"><span class="k">${k}</span><span class="v${/^[\d+−<]/.test(String(v).replace(/<[^>]+>/g, "")) ? "" : " word"}">${v}</span>${s ? `<span class="s">${s}</span>` : ""}</${href ? "a" : "div"}>`;
 const pageHead = (title, lede, right = "", eyebrow = "") => `<div class="page-head"><div>${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ""}<h1>${esc(title)}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}</div>${right}</div>`;
 
+// -- start here -------------------------------------------------------------------------
+// The opening page: what the tool is, how to move through it, how to read its labels,
+// and what not to conclude from it. Text only; every number on it comes from the feed.
+function guidePage() {
+  const U = S.U, a = S.index.data_as_of || {}, T = S.index.themes;
+  const active = T.filter((r) => !["inactive", "merged"].includes(r.status)).length;
+  const step = (n, title, href, text) => `<li><span class="n">${n}</span><div><h3><a href="${href}">${title}</a></h3><p>${text}</p></div></li>`;
+  const term = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+  $("#main").innerHTML = `<div class="guide">
+    ${notices(true)}
+    <header class="guide-hero"><p class="eyebrow">${esc(U.name || "Themegraph")}</p>
+      <h1>What companies are talking about, who is involved, and how those shares have traded</h1>
+      <p class="lede">Themegraph reads the earnings calls and filings of ${U.n_companies ?? "the covered"} companies each month, groups passages that discuss the same subject into themes, and tracks a basket of each theme's companies against the market. Discussion and prices are measured separately and never combined into one score.</p>
+      <p class="guide-cta"><a class="btn" href="#/overview">Open the overview →</a><span class="small muted">${active} active themes · prices through ${esc(fmtDate(a.prices))} · themes through ${esc(fmtDate(a.themes))}</span></p></header>
+
+    <section class="panel"><div class="panel-head"><h2>A five-minute tour</h2></div>
+      <ol class="steps">
+        ${step(1, "Start on the Overview", "#/overview", "The top table lists themes companies are discussing more than three months ago. The counts above it link to filtered lists.")}
+        ${step(2, "Open a theme", "#/themes?status=active&sort=growth", "Read the summary, then the quoted passages to see what was actually said. The discussion chart shows how the theme has grown or faded; the basket chart shows how its companies' shares have done.")}
+        ${step(3, "Look up a company", "#/companies", "Press <kbd>/</kbd> and type a name or ticker. A company page shows its themes, the stocks it trades with, and what it and others have said about doing business together.")}
+        ${step(4, "Check the market views", "#/clusters", "Market structure, Relationships and Macro are built from prices only: which stocks move together, and how they moved with rates, oil, inflation and the dollar.")}
+        ${step(5, "Read what is established", "#/research", "Research and validation says how each measure is checked and what has not been shown. Read it before relying on anything here.")}
+      </ol></section>
+
+    <div class="grid g-2">
+      <section class="panel"><div class="panel-head"><h2>How to read the labels</h2></div>
+        <dl class="dl terms">
+          ${term(chip("strengthening"), "Discussed more over the last three months than the three before. <b>Cooling</b> is the reverse, <b>Stable</b> is neither, <b>New</b> is recently found, <b>Inactive</b> has gone quiet.")}
+          ${term(`<span class="tag sim">Simulated</span>`, "History rebuilt afterwards: what the rules would have held. Not a track record.")}
+          ${term(`<span class="tag live">Live</span>`, "Prices observed after the theme was published.")}
+          ${term("Basket", "The theme's companies, each given the same starting amount and then left alone.")}
+          ${term(`vs ${esc(bench())}`, "The basket's return minus the benchmark's, in percentage points (pts).")}
+          ${term(`<span class="tag hw">Headwind</span>`, "Far more problem language than usual, by a fixed phrase list. <b>Tailwind</b> is the same for growth language.")}
+          ${term(`<span class="tag ev">No recent evidence</span>`, "Too few of the theme's companies had documents to judge it. Not a decline.")}
+          ${term(help("Like this one: a short definition appears when you point at or focus the mark."), "A definition, wherever you see this mark.")}
+        </dl></section>
+      <section class="panel"><div class="panel-head"><h2>Before you rely on it</h2></div>
+        <ul class="limits">
+          <li><b>Nothing here has been shown to predict returns.</b> It is a monitoring and research tool. Forward tests are running on live data and have not been read.</li>
+          <li><b>Simulated history uses today's list of companies</b>, chosen with hindsight, so it flatters the past.</li>
+          <li><b>“Strongest” and “emerging” mean among the ${U.n_companies ?? ""} covered companies</b>, not the whole market.</li>
+          <li><b>Titles and summaries are written by a language model</b> from quoted passages. The passages are shown so you can check them.</li>
+        </ul>
+        <p class="more"><a href="#/research">Research and validation →</a><a href="#/method">Methodology and data →</a></p></section>
+    </div></div>`;
+}
+
 // -- overview ------------------------------------------------------------------------
 function overview() {
   const L = S.index.lists, by = S.byId, b = bench(), T = S.index.themes;
@@ -247,39 +297,32 @@ function overview() {
         ${stat("Companies in a theme", `${inTheme}<span class="muted" style="font-size:.6em;font-weight:500"> of ${cos.length}</span>`, "in at least one active theme", "#/companies?show=in")}
         ${unobs.length ? stat("No recent evidence", unobs.length, "status carried forward; not a decline", "#/themes?status=active&evidence=missing") : ""}
       </div>
-      <div class="grid g-main">
-        <div class="stackv">
-          <section class="panel" aria-labelledby="h-em"><div class="panel-head"><h2 id="h-em">Emerging and strengthening ${help("Themes companies are discussing more than three months ago, or flagged by the emergence rule. A description of discussion, not a forecast for the shares.")}</h2>
-            <a class="more" href="#/themes?status=active&sort=growth">All ${active.length} active →</a></div>
-            ${themeTable(cap(featured, "allFeatured"), ["theme", "status", "cos", "growth", "ret", "ex", "spark"], { empty: "No theme is emerging or strengthening right now. Themes appear here when discussion of a topic grows across several companies." })}
-            <p class="more">${more(featured, "allFeatured", "more-em")}</p></section>
-          <section class="panel" aria-labelledby="h-hw"><div class="panel-head"><h2 id="h-hw">Where companies describe problems ${help("Far more talk of weak demand, excess inventory or pricing pressure than usual, counted with a fixed phrase list. Whether these baskets go on to lag is being tested, not established.")}</h2>
-            ${headwinds.length ? `<a class="more" href="#/themes?status=active&tone=headwind">All →</a>` : ""}</div>
-            ${themeTable(headwinds.slice(0, 8), ["theme", "status", "cos", "growth", "ret", "ex", "spark"], { empty: "No theme stands out for problem language right now." })}</section>
-          <section class="panel" aria-labelledby="h-es"><div class="panel-head"><h2 id="h-es">Long-running themes ${help("Discussed in at least 6 of the last 12 months by four or more companies.")}</h2></div>
-            ${themeTable(cap(established, "allEstablished"), ["theme", "status", "cos", "months", "ret", "ex", "spark"], { empty: "No long-running themes yet." })}
-            <p class="more">${more(established, "allEstablished", "more-es")}</p></section>
-          <section class="panel"><div class="panel-head"><h2>Change in three-month lead over ${esc(b)} ${help(`The basket's three-month return minus ${b}'s, compared with the same figure a month earlier. Listed when it moved by 5 points or more. Two three-month windows a month apart share two months, so the change is the latest month minus the month that dropped out: the last column says which mattered more. Prices only, measured at the last processed month-end.`)}</h2></div>
-            ${themeTable([...list(L.market_gaining).slice(0, 5), ...list(L.market_losing).slice(0, 5)], ["theme", "trend", "change", "entered", "left", "why"], { empty: "No basket's lead moved by 5 points this month." })}</section>
-          ${newly.length ? `<section class="panel"><div class="panel-head"><h2>Newly covered ${help("Visible because coverage expanded: long-running discussion among newly added companies, found in their earlier documents. Not counted as emerging, and tracked only from publication.")}</h2></div>
-            ${themeTable(newly.slice(0, 8), ["theme", "status", "cos", "months", "ret", "ex"], {})}</section>` : ""}
-        </div>
-        <div class="stackv">
-          <section class="panel"><div class="panel-head"><h2>Latest month-end${latest ? `: ${esc(fmtDate(latest))}` : ""}</h2></div>
-            <dl class="dl"><dt>First published</dt><dd>${fresh.length ? fresh.slice(0, 6).map((r) => `<a href="#/theme/${esc(r.id)}">${esc(r.title)}</a>`).join("; ") + (fresh.length > 6 ? ` <span class="muted">+${fresh.length - 6}</span>` : "") : `<span class="muted">No new theme this month</span>`}</dd>
-              <dt>New participants ${help("Companies that began discussing a theme in the last three months. Shown only when the theme was already found three months ago.")}</dt><dd>${joiners.length ? joiners.slice(0, 5).map((r) => `<a href="#/theme/${esc(r.id)}">${esc(r.title)}</a> <span class="muted">+${r.emergence.new_issuers_3m.length} (${esc(r.emergence.new_issuers_3m.slice(0, 3).map(nameOf).join(", "))}${r.emergence.new_issuers_3m.length > 3 ? "…" : ""})</span>`).join("<br>") : `<span class="muted">No theme gained a company in three months</span>`}</dd></dl>
-</section>
-          ${unobs.length ? `<section class="panel"><div class="panel-head"><h2>No recent evidence ${help("Too few of these themes' companies had documents in the latest months to say whether the theme is still discussed. Their status is carried from the last month with evidence. This is missing evidence, not a decline.")}</h2><a class="more" href="#/themes?status=active&evidence=missing">All ${unobs.length} →</a></div>
-            <ul class="plain subthemes">${unobs.slice(0, 6).map((r) => `<li><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a> <span class="small muted">${esc(STATUS[r.status] || r.status)} as of ${esc(fmtDate(r.observation.last_observed, true))} · ${r.observation.months_unobserved} month${r.observation.months_unobserved === 1 ? "" : "s"} without evidence</span></li>`).join("")}</ul></section>` : ""}
-          ${G.length ? `<section class="panel"><div class="panel-head"><h2>Topics ${help("Active themes close in meaning, grouped for reading. Each theme keeps its own basket.")}</h2></div>
-            <ul class="plain subthemes">${G.map((g) => `<li><a href="#/themes?topic=${esc(g.id)}">${esc(g.name)}</a> <span class="small muted">${g.members.length} themes · ${g.companies.length} companies</span></li>`).join("")}</ul></section>` : ""}
-          <section class="panel"><div class="panel-head"><h2>Data</h2><a class="more" href="#/research">Validation status →</a></div>
-            <dl class="dl"><dt>Prices through</dt><dd>${esc(fmtDate(a.prices))}</dd><dt>Calls and filings through</dt><dd>${esc(fmtDate(a.documents))}</dd>
-              <dt>Themes through</dt><dd>${esc(fmtDate(a.themes))}</dd><dt>Coverage</dt><dd>${U.n_companies ?? "—"} companies · <a href="#/method#coverage">what is covered</a></dd>
-              <dt>Quiet themes</dt><dd><a href="#/themes?status=cooling">${(L.cooling || []).length} cooling</a> · <a href="#/themes?status=inactive">${L.inactive.length} inactive</a>, kept with their history</dd></dl></section>
-        </div>
+      <section class="panel" aria-labelledby="h-em"><div class="panel-head"><h2 id="h-em">Emerging and strengthening ${help("Themes companies are discussing more than three months ago, or flagged by the emergence rule. A description of discussion, not a forecast for the shares.")}</h2>
+        <a class="more" href="#/themes?status=active&sort=growth">All ${active.length} active →</a></div>
+        ${themeTable(cap(featured, "allFeatured"), ["theme", "status", "cos", "growth", "share", "ret", "ex", "spark"], { empty: "No theme is emerging or strengthening right now. Themes appear here when discussion of a topic grows across several companies." })}
+        <p class="more">${more(featured, "allFeatured", "more-em")}</p></section>
+      <div class="grid g-3">
+        <section class="panel"><div class="panel-head"><h2>First published at ${latest ? esc(fmtDate(latest, true)) : "the latest month-end"}</h2><span class="small muted">${fresh.length}</span></div>
+          ${fresh.length ? `<ul class="plain linklist">${fresh.slice(0, 6).map((r) => `<li><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a></li>`).join("")}</ul>${fresh.length > 6 ? `<p class="more"><a href="#/themes?status=active&sort=first">All ${fresh.length} →</a></p>` : ""}` : `<p class="note">No new theme this month.</p>`}</section>
+        <section class="panel"><div class="panel-head"><h2>New participants ${help("Companies that began discussing a theme in the last three months. Shown only when the theme was already found three months ago.")}</h2></div>
+          ${joiners.length ? `<ul class="plain linklist">${joiners.slice(0, 6).map((r) => `<li><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a><span class="sub">+${r.emergence.new_issuers_3m.length}: ${esc(r.emergence.new_issuers_3m.slice(0, 3).map(nameOf).join(", "))}${r.emergence.new_issuers_3m.length > 3 ? "…" : ""}</span></li>`).join("")}</ul>` : `<p class="note">No theme gained a company in three months.</p>`}</section>
+        ${G.length ? `<section class="panel"><div class="panel-head"><h2>Topics ${help("Active themes close in meaning, grouped for reading. Each theme keeps its own basket.")}</h2><span class="small muted">${G.length}</span></div>
+          <ul class="plain linklist">${G.slice(0, 6).map((g) => `<li><a href="#/themes?topic=${esc(g.id)}">${esc(g.name)}</a><span class="sub">${g.members.length} themes · ${g.companies.length} companies</span></li>`).join("")}</ul>${G.length > 6 ? `<p class="more"><a href="#/themes?status=active">All topics on Themes →</a></p>` : ""}</section>`
+        : `<section class="panel"><div class="panel-head"><h2>Quiet themes</h2></div><ul class="plain linklist"><li><a href="#/themes?status=cooling">${(L.cooling || []).length} cooling</a></li><li><a href="#/themes?status=inactive">${L.inactive.length} inactive</a><span class="sub">kept with their history</span></li></ul></section>`}
       </div>
-      <p class="note" style="margin-top:12px"><span class="tag sim">Simulated</span> history rebuilt after the fact with today's company list · <span class="tag live">Live</span> observed after publication · baskets are equal-weight and not rebalanced · nothing here has been shown to predict returns. <a href="#/research">What is and is not established →</a></p>`;
+      <section class="panel" aria-labelledby="h-hw"><div class="panel-head"><h2 id="h-hw">Where companies describe problems ${help("Far more talk of weak demand, excess inventory or pricing pressure than usual, counted with a fixed phrase list. Whether these baskets go on to lag is being tested, not established.")}</h2>
+          ${headwinds.length ? `<a class="more" href="#/themes?status=active&tone=headwind">All →</a>` : ""}</div>
+          ${themeTable(headwinds.slice(0, 6), ["theme", "status", "cos", "growth", "share", "ret", "ex", "spark"], { empty: "No theme stands out for problem language right now." })}</section>
+      <section class="panel"><div class="panel-head"><h2>Change in three-month lead over ${esc(b)} ${help(`The basket's three-month return minus ${b}'s, compared with the same figure a month earlier. Listed when it moved by 5 points or more. Two three-month windows a month apart share two months, so the change is the latest month minus the month that dropped out: the last column says which mattered more. Prices only, measured at the last processed month-end.`)}</h2></div>
+          ${themeTable([...list(L.market_gaining).slice(0, 3), ...list(L.market_losing).slice(0, 3)], ["theme", "trend", "change", "entered", "left", "why"], { empty: "No basket's lead moved by 5 points this month." })}</section>
+      ${unobs.length ? `<section class="panel"><div class="panel-head"><h2>No recent evidence ${help("Too few of these themes' companies had documents in the latest months to say whether the theme is still discussed. Their status is carried from the last month with evidence. This is missing evidence, not a decline.")}</h2><a class="more" href="#/themes?status=active&evidence=missing">All ${unobs.length} →</a></div>
+        <ul class="plain linklist cols">${unobs.slice(0, 6).map((r) => `<li><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a><span class="sub">${esc(STATUS[r.status] || r.status)} as of ${esc(fmtDate(r.observation.last_observed, true))} · ${r.observation.months_unobserved} month${r.observation.months_unobserved === 1 ? "" : "s"} without evidence</span></li>`).join("")}</ul></section>` : ""}
+      <section class="panel" aria-labelledby="h-es"><div class="panel-head"><h2 id="h-es">Long-running themes ${help("Discussed in at least 6 of the last 12 months by four or more companies.")}</h2></div>
+        ${themeTable(cap(established, "allEstablished"), ["theme", "status", "cos", "months", "share", "ret", "ex", "spark"], { empty: "No long-running themes yet." })}
+        <p class="more">${more(established, "allEstablished", "more-es")}</p></section>
+      ${newly.length ? `<section class="panel"><div class="panel-head"><h2>Newly covered ${help("Visible because coverage expanded: long-running discussion among newly added companies, found in their earlier documents. Not counted as emerging, and tracked only from publication.")}</h2></div>
+        ${themeTable(newly.slice(0, 8), ["theme", "status", "cos", "months", "ret", "ex"], {})}</section>` : ""}
+      <p class="note" style="margin-top:12px"><span class="tag sim">Simulated</span> history rebuilt after the fact with today's company list · <span class="tag live">Live</span> observed after publication · baskets are equal-weight and not rebalanced · nothing here has been shown to predict returns. <a href="#/research">What is and is not established →</a> · <a href="#/themes?status=cooling">${(L.cooling || []).length} cooling</a> and <a href="#/themes?status=inactive">${L.inactive.length} inactive</a> themes are kept with their history.</p>`;
     bindPeriod($("#main"), render);
     $("#more-es")?.addEventListener("click", () => { S.allEstablished = !S.allEstablished; render(); $("#more-es")?.focus(); });
     $("#more-em")?.addEventListener("click", () => { S.allFeatured = !S.allFeatured; render(); $("#more-em")?.focus(); });
@@ -509,7 +552,7 @@ async function themePage(id, token) {
       <tbody>${[...t.measures].reverse().slice(0, 24).map((r) => `<tr><td>${esc(fmtDate(r.t, true))}</td><td class="num">${r.present ? share(r.share, 2) : r.observed === false ? "no evidence" : "absent"}</td><td class="num">${r.growth_3m == null ? "—" : r.growth_3m.toFixed(2) + "×"}</td><td class="num">${r.n_issuers ?? "—"}</td><td class="num">${r.coherence?.toFixed(2) ?? "—"}</td><td>${r.flagged_comparable ? "flagged" : ""}</td></tr>`).join("")}</tbody></table></div>`;
   const related = t.family?.related || [];
   $("#main").innerHTML = `
-    <nav class="crumb" aria-label="Breadcrumb"><a href="#/">Overview</a> / <a href="#/themes">Themes</a> / <span class="mono">${esc(t.id)}</span></nav>
+    <nav class="crumb" aria-label="Breadcrumb"><a href="#/overview">Overview</a> / <a href="#/themes">Themes</a> / <span class="mono">${esc(t.id)}</span></nav>
     ${notices()}
     <header class="hero"><div class="card-top"><h1>${esc(t.title)}</h1><span class="meta">${staleTag(t)} ${toneTag(S.byId[t.id] || {})} ${chip(t.status)}</span></div>
       <p class="summary">${esc(t.summary)}</p>
@@ -866,7 +909,7 @@ function companyPage(sym) {
   const render = () => {
     const rows = c.themes.map((t) => ({ t, r: S.byId[t.id] })).filter((x) => x.r);
     $("#main").innerHTML = `
-      <nav class="crumb" aria-label="Breadcrumb"><a href="#/">Overview</a> / <a href="#/companies">Companies</a> / <span class="mono">${esc(sym)}</span></nav>
+      <nav class="crumb" aria-label="Breadcrumb"><a href="#/overview">Overview</a> / <a href="#/companies">Companies</a> / <span class="mono">${esc(sym)}</span></nav>
       ${notices()}
       ${pageHead(name, `<span class="mono">${esc(sym)}</span> · ${esc(c.sector || "No sector")}`, periodControl())}
       <div class="stats">
@@ -1388,7 +1431,8 @@ async function route() {
   else if (path === "/clusters") { setNav("clusters"); clustersPage(); }
   else if (path === "/network") { setNav("network"); networkPage(); }
   else if (path === "/companies") { setNav("companies"); companiesPage(params); }
-  else { setNav("overview"); overview(); }
+  else if (path === "/overview") { setNav("overview"); overview(); }
+  else { setNav("start"); guidePage(); }
   if (token !== S.nav) return;
   const target = anchor && document.getElementById(anchor);
   if (target) target.scrollIntoView({ block: "start" }); else window.scrollTo(0, 0);

@@ -31,6 +31,8 @@ site always means strongest among these companies.
 
 ## What the website shows
 
+- **Start here:** the opening page. What the tool is, a short tour, how to read the labels,
+  and what not to conclude from it.
 - **Overview:** counts, then tables of emerging and strengthening themes, themes
   where companies describe problems, long-running themes, and baskets gaining or
   losing ground against the market.
