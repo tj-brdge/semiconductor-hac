@@ -225,6 +225,12 @@ Each published theme has an equal-weight basket of its companies, valued daily (
 - `hindsight`: the first basket's companies over the 126 sessions before entry. Kept apart from
   every return figure, because nobody could have held it.
 
+- **A price that stops.** A holding without a fresh close keeps its last value and is reported.
+  A refresh checks such a company for filings that mark the end of a listing and for the
+  provider's delisted record (`corporate_actions.py`), and reports what it finds. It never
+  converts a holding on its own: conversion uses only terms recorded in the coverage list
+  (`delisted`, `successor`) with their source.
+
 ## Benchmarks
 
 Benchmarks are what each basket is compared with, on the same price basis (`market`, `registry.py`).

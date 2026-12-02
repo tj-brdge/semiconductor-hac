@@ -7,6 +7,22 @@ A rule change must be added here, dated, before it takes effect.
 Each entry ends with a tag: rule change, display only, data input or bug fix. How things work now
 is in `docs/METHOD.md`.
 
+### 2026-12-02 — Qorvo recorded as acquired; ended listings are detected
+Qorvo (QRVO) was acquired by Skyworks on 2026-10-05: each share became 0.960 Skyworks shares
+plus $32.50 in cash (Qorvo's Form 8-K for the completed merger, linked in the coverage list).
+It is recorded as delisted with those terms, so from that date a basket holding it holds what
+its shareholders received. Until this record, such baskets were valued at Qorvo's last close
+(2026-10-02); their values from 2026-10-05 change at the next refresh. The company stays in
+the list with its history. Tag: data input.
+
+From this date a refresh also checks any covered company whose price has stopped for the
+filings that mark the end of a listing (Form 25, Form 15, and Form 8-K items 2.01, 3.01 or
+5.01, filed from 10 days before to 60 days after the last close) and the price provider's
+delisted list, and says so in `status.json` (`warnings.corporate_actions`) and on the site.
+It reports only: the terms of a deal are read from the filing and recorded by hand with their
+source, because a wrong ratio would silently corrupt every basket holding the company.
+Tag: data input.
+
 ### 2026-11-26 — `--as-of` is an information cutoff for every layer
 A refresh with a past `--as-of` now cuts prices, documents and macro series at that date before
 any layer reads them (kept when `available_at` is on or before the end of that day; prices also

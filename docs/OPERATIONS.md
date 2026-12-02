@@ -231,6 +231,23 @@ Close other applications and run it again; text already embedded is not paid
 for twice. For a rebuild, see above. The last full build (127 companies) peaked
 near 11 GB; a ten-year build of 154 has not been measured here.
 
+### A company "appears to have stopped trading"
+
+The refresh found that a covered company has had no price for more than the stale limit and
+that an SEC filing or the price provider says its listing ended. The warning names the filing.
+Baskets holding it stay at its last close until its terms are recorded:
+
+1. Open the linked filing (usually a Form 8-K, item 2.01) and read what one share became:
+   how many shares of the acquirer and how much cash.
+2. In the coverage list (`config/universe.yaml`, or `config/tech_v2/universe.yaml` for the
+   companies added there), add `delisted: <closing date>` and
+   `successor: {symbol: <acquirer>, shares: <ratio>, cash: <dollars>, source: "<filing link>"}`
+   to the company's line, and a dated line under `changes`. The Qorvo entry is the pattern.
+3. Refresh. From the closing date the holding is valued as what its shareholders received.
+
+If nothing explains the gap, the warning says so: it may be a halt or a provider problem, and
+no record should be added.
+
 ## Command reference
 
 "Paid" means the command can make charged or metered calls: FMP downloads,
