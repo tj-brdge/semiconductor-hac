@@ -32,7 +32,7 @@ from .. import pipeline as P
 from .. import progress, usage
 from ..config import file_sha256, load_pipeline, load_universe
 from ..market.returns import price_panel
-from . import forward_tests
+from . import corporate_actions, forward_tests
 from .baskets import PriceBook, theme_performance
 from .clusters import SnapshotReader
 from .comovement import trading_together
@@ -346,6 +346,19 @@ def refresh(state_dir: Path, site_dir: Path, *, fixtures: bool = False,
         warnings.update(_labels(reg, ctxd, mcfg, now, namer, log))
     book_box: dict = {}
     valued = gate("valuation", lambda: _value(reg, ctxd, mcfg, book_box))
+    if valued and "universe" in ctxd:
+        gaps = price_gaps(book_box["book"], ctxd["universe"], mcfg)
+        # A covered company whose price has stopped: look for the filings that mark
+        # the end of a listing, so a merger is raised at once (never applied here).
+        if gaps and not fixtures and ingest_prices:
+            def _look():
+                book_box["gaps"] = _corporate_actions(gaps, ctxd, as_of, log)
+                return f"{len(gaps)} gap(s) checked"
+            run_optional("corporate_actions", _look, warnings)
+        book_box.setdefault("gaps", gaps)
+        found = [corporate_actions.sentence(g) for g in book_box["gaps"] if "reading" in g]
+        if found:
+            warnings["corporate_actions"] = " | ".join(found)
     release = None
     run_info = {"effective": effective(profile), "fork": reg.data.get("fork")}
     if valued:
@@ -374,7 +387,8 @@ def refresh(state_dir: Path, site_dir: Path, *, fixtures: bool = False,
                               if k != "themes"},
                     "forward_tests": book_box.get("forward_tests"),
                     "pending_snapshots": getattr(reg, "pending", []),
-                    "price_gaps": price_gaps(book_box["book"], ctxd["universe"], mcfg),
+                    "price_gaps": book_box.get("gaps") or price_gaps(
+                        book_box["book"], ctxd["universe"], mcfg),
                     "late_documents": late_documents(reg, ctxd["docs"]),
                     "completeness": {**mcfg.completeness.model_dump(),
                                      "doc_watermark": ctxd.get("doc_watermark")},
@@ -756,8 +770,8 @@ def _status(site: Path, steps: dict, now: str, d: dict, reg: Registry, box: dict
         behind = pd.bdate_range(book.last_date.tz_convert(None).normalize()
                                 + pd.Timedelta(days=1), ref.tz_convert(None).normalize())
         stale["prices"] = len(behind) > mcfg.freshness.price_stale_sessions
-    gaps = price_gaps(book, d["universe"], mcfg) if book is not None and "universe" in d \
-        else None
+    gaps = (box.get("gaps") if box.get("gaps") is not None else price_gaps(
+        book, d["universe"], mcfg)) if book is not None and "universe" in d else None
     if len(d.get("docs", [])):
         newest = pd.Timestamp(d["docs"]["available_at"].max())
         stale["documents"] = (ref - newest).days > mcfg.freshness.documents_stale_days
@@ -773,6 +787,32 @@ def _status(site: Path, steps: dict, now: str, d: dict, reg: Registry, box: dict
             "data_as_of": _as_of(d, reg, book) if book is not None and "docs" in d
             else prev.get("data_as_of"),
             "stale": stale, "price_gaps": gaps, "evaluation_note": EVALUATION_NOTE}
+
+
+def run_optional(name: str, fn, warnings: dict) -> None:
+    """A step that may fail without affecting the release: the failure is a warning."""
+    try:
+        fn()
+    except Exception as e:  # noqa: BLE001
+        warnings[name] = f"{type(e).__name__}: {e}"
+
+
+def _corporate_actions(gaps: list[dict], d: dict, as_of: dt.date, log) -> list[dict]:
+    """Look up why covered companies' prices stopped (monitor/corporate_actions.py)."""
+    from ..cli import DATA
+    from ..data.edgar import EdgarClient
+    from ..data.fmp import FMPClient
+    edgar = rows = None
+    try:
+        edgar = EdgarClient(DATA / "raw" / "edgar")
+    except Exception as e:  # noqa: BLE001 - no SEC contact configured
+        log(f"  SEC filings not checked ({type(e).__name__}: {e})")
+    try:
+        rows = FMPClient(DATA / "raw" / "fmp").delisted()
+    except Exception as e:  # noqa: BLE001
+        log(f"  provider's delisted list not read ({type(e).__name__}: {e})")
+    return corporate_actions.investigate(gaps, d["universe"], d.get("docs"), edgar=edgar,
+                                         delisted_rows=rows, as_of=as_of, log=log)
 
 
 def price_gaps(book, universe, mcfg: MonitorConfig) -> list[dict]:

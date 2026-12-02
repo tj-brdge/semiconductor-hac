@@ -41,6 +41,9 @@ changes:
   # Not a coverage change: the company was already covered. Recorded because it
   # changes which documents are read for it from 2026-07-15 on.
   - {version: "1", date: 2026-11-19, note: "SK hynix (000660.KS): SEC filings (Form 6-K, CIK 2120882) are now ingested; no company added or removed"}
+  # Not a coverage change: the company stays in the list with its history. From its
+  # delisting date a basket holding it holds what its shareholders received.
+  - {version: "1", date: 2026-12-02, note: "Qorvo (QRVO): acquired by Skyworks on 2026-10-05; recorded as delisted with its terms (0.960 SWKS and $32.50 per share)"}
 
 issuers:
   # --- memory / storage
@@ -82,7 +85,11 @@ issuers:
   - {symbol: MPWR, name: "Monolithic Power Systems", segment: analog, role: core}
   - {symbol: POWI, name: "Power Integrations", segment: analog, role: core}
   - {symbol: SWKS, name: "Skyworks Solutions", segment: analog, role: core}
-  - {symbol: QRVO, name: "Qorvo", segment: analog, role: core}
+  # Acquired by Skyworks; the merger closed on 2026-10-05 (last trade 2026-10-02). Each
+  # Qorvo share became 0.960 Skyworks shares plus $32.50 in cash. Checked 2026-12-02
+  # against Qorvo's Form 8-K for the completed merger (the source below).
+  - {symbol: QRVO, name: "Qorvo", segment: analog, role: core, delisted: 2026-10-05, cik: 1604778,
+     successor: {symbol: SWKS, shares: 0.960, cash: 32.5, source: "https://www.sec.gov/Archives/edgar/data/1604778/000095010326015180/dp254466_8k.htm"}}
   - {symbol: LSCC, name: "Lattice Semiconductor", segment: analog, role: core}
   - {symbol: SLAB, name: "Silicon Laboratories", segment: analog, role: core}
   - {symbol: MXIM, name: "Maxim Integrated", segment: analog, role: core, delisted: 2021-08-26, cik: 743316,

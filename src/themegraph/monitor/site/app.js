@@ -71,8 +71,15 @@ function notices(demo = false) {
     out.push(`<div class="notice bad" role="alert"><span class="icon" aria-hidden="true">×</span><div><b>The latest update failed</b> (${esc(failed.join(", ") || "incomplete")}, ${esc(fmtDate(st.checked_at))}). You are seeing the last complete release, from ${esc(fmtDate(S.index?.generated_at))}. <a href="#/method#freshness">Details</a></div></div>`);
   }
   const gaps = S.index?.price_gaps || [];
-  if (gaps.length) {
-    out.push(`<div class="notice warn" role="note"><span class="icon" aria-hidden="true">!</span><div><b>${gaps.length === 1 ? "One price is" : `${gaps.length} prices are`} not up to date:</b> ${esc(gaps.slice(0, 8).map((g) => g.symbol).join(", "))}${gaps.length > 8 ? ` and ${gaps.length - 8} more` : ""}. Baskets holding them use the last close. <a href="#/method#freshness">Details</a></div></div>`);
+  // A company whose listing appears to have ended is a different matter from a late
+  // price: its baskets need its merger terms, so it gets its own, stronger notice.
+  const ended = gaps.filter((g) => g.reading === "ended"), behind = gaps.filter((g) => g.reading !== "ended");
+  ended.forEach((g) => {
+    const e = (g.evidence || []).find((x) => x.url) || (g.evidence || [])[0] || {};
+    out.push(`<div class="notice bad" role="alert"><span class="icon" aria-hidden="true">!</span><div><b>${esc(g.name || g.symbol)} (${esc(g.symbol)}) appears to have stopped trading</b> after ${esc(fmtDate(g.last_price))}${e.url ? `: <a href="${esc(e.url)}" rel="noopener noreferrer" target="_blank">${esc(e.form)} filed ${esc(fmtDate(e.filed))}</a> (${esc(e.what)})` : e.delisted ? `: the price provider lists it as delisted on ${esc(fmtDate(e.delisted))}` : ""}. Its terms are not recorded yet, so baskets holding it are valued at its last close and are out of date. <a href="#/method#freshness">Details</a></div></div>`);
+  });
+  if (behind.length) {
+    out.push(`<div class="notice warn" role="note"><span class="icon" aria-hidden="true">!</span><div><b>${behind.length === 1 ? "One price is" : `${behind.length} prices are`} not up to date:</b> ${esc(behind.slice(0, 8).map((g) => g.symbol).join(", "))}${behind.length > 8 ? ` and ${behind.length - 8} more` : ""}. Baskets holding them use the last close.${behind.some((g) => g.reading === "unexplained") ? " No filing or provider record explains the gap." : ""} <a href="#/method#freshness">Details</a></div></div>`);
   }
   const pend = S.index?.pending_snapshots || [];
   if (pend.length) {
@@ -777,7 +784,7 @@ function method() {
         ${S.index.completeness?.doc_watermark ? `<dt>Documents last downloaded</dt><dd>${S.index.completeness.doc_watermark.at ? esc(fmtDate(S.index.completeness.doc_watermark.at)) : "no complete download yet"}. A month-end is processed only after a download made at least ${S.index.completeness.settle_days} days after it; this shows a download was made, not that providers had published everything.</dd>` : ""}
         ${(S.index.pending_snapshots || []).map((p) => `<dt>Waiting</dt><dd>${esc(fmtDate(p.t))}: ${esc(p.reason)}.</dd>`).join("")}
         ${S.index.late_documents ? `<dt>Late documents</dt><dd>${S.index.late_documents.total} eligible for month-ends already processed (${Object.entries(S.index.late_documents.by_snapshot).map(([t, v]) => `${esc(fmtDate(t))}: ${v.documents}`).join(", ")}). Not added to those month-ends; used in later ones.</dd>` : ""}
-        ${(S.index.price_gaps || []).length ? `<dt>Prices not up to date</dt><dd>${S.index.price_gaps.map((g) => `<span class="mono">${esc(g.symbol)}</span> ${g.last_price ? `last close ${esc(fmtDate(g.last_price))} (${g.sessions_behind} sessions behind)` : esc(g.reason)}`).join("; ")}. The last update's price stage below says what the provider returned.</dd>` : ""}
+        ${(S.index.price_gaps || []).length ? `<dt>Prices not up to date</dt><dd>${S.index.price_gaps.map((g) => `<span class="mono">${esc(g.symbol)}</span> ${g.last_price ? `last close ${esc(fmtDate(g.last_price))} (${g.sessions_behind} sessions behind)` : esc(g.reason)}${(g.evidence || []).length ? ` — signs its listing ended: ${g.evidence.map((e) => e.url ? `<a href="${esc(e.url)}" rel="noopener noreferrer" target="_blank">${esc(e.form)} ${esc(fmtDate(e.filed))}</a> (${esc(e.what)})` : `provider lists it as delisted${e.delisted ? ` on ${esc(fmtDate(e.delisted))}` : ""}`).join(", ")}` : g.reading === "unexplained" ? " — nothing found that explains it" : ""}`).join("; ")}. The last update's price stage below says what the provider returned.</dd>` : ""}
         <dt>Generated</dt><dd>${esc(S.index.generated_at)}</dd>
         ${S.index.effective ? `<dt>Configuration</dt><dd>${esc(S.index.effective.title)} (profile ${esc(S.index.effective.profile)}), universe version ${esc(S.index.effective.universe_version)}: ${esc(Object.values(S.index.effective.files).flat().map((x) => `${x.path} ${x.sha256.slice(0, 8)}`).join(", "))}</dd>` : ""}
         ${S.index.fork ? `<dt>Started from</dt><dd>a copy of the ${esc(S.index.fork.from_profile)} registry at ${esc(fmtDate(S.index.fork.at_snapshot))} (${S.index.fork.inherited_themes.length} published themes kept with their IDs, baskets and history)</dd>` : ""}<dt>Last update attempt</dt><dd>${esc(st.checked_at || "—")} · ${st.ok ? "succeeded" : "did not complete"}</dd></dl>
