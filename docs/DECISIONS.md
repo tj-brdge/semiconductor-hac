@@ -7,6 +7,13 @@ A rule change must be added here, dated, before it takes effect.
 Each entry ends with a tag: rule change, display only, data input or bug fix. How things work now
 is in `docs/METHOD.md`.
 
+### 2026-12-03 — Phone layout
+On screens up to 720 px wide, lists of themes and companies are shown as cards (title, status,
+then labelled figures) instead of wide tables whose numbers were hidden off-screen; the themes
+page gains a sort control there. Numeric grids (returns, macro) keep their shape, scroll
+sideways with the first column pinned, and show a shadow where more is hidden. Controls are at
+least 40 px tall and no page scrolls sideways. Tag: display only.
+
 ### 2026-12-02 — A start page; the overview reorganised
 The site opens on "Start here": what the tool is, a five-step tour, how to read the labels, and
 what not to conclude. The overview moved to `#/overview`. After the first look at real data the

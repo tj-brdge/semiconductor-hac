@@ -461,3 +461,79 @@ kbd { font: 600 .75rem var(--mono); border: 1px solid var(--line-strong); border
 @media (max-width: 1180px) { .steps { grid-template-columns: 1fr; gap: 10px; } .steps li { border-left: 0; padding-left: 0; }
   .g-3 { grid-template-columns: 1fr; } .linklist.cols { columns: 1; } }
 @media (max-width: 900px) { .guide-hero h1 { font-size: 1.35rem; } .dl.terms { grid-template-columns: 1fr; gap: 2px; } .dl.terms dd { margin-bottom: 8px; } }
+
+/* -- phones ------------------------------------------------------------------------------
+   Lists of themes and companies become cards (a wide table that scrolls sideways hides its
+   numbers); numeric grids keep their shape, scroll sideways with the first column pinned,
+   and show a shadow where more is off-screen. Touch targets are at least 40px. */
+.only-mobile { display: none; }
+@media (max-width: 720px) {
+  .only-mobile { display: flex; }
+  html, body { overflow-x: hidden; }
+  body { font-size: 14.5px; }
+  .top { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  main { padding: 12px max(12px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .side { padding-bottom: env(safe-area-inset-bottom); }
+  .nav a { padding: 11px 10px; font-size: 1rem; }
+  .icon-btn { width: 40px; height: 40px; flex: none; }
+  .theme-toggle { height: 40px; }
+  .search input { height: 40px; font-size: 16px; }
+  .search-results { position: fixed; left: 8px; right: 8px; top: calc(var(--top-h) + 4px); max-height: 70vh; }
+  .search-results a { padding: 11px 10px; }
+  .field input, .field select { height: 42px; font-size: 16px; min-width: 0; width: 100%; }
+  .toolbar, .controls { gap: 8px; }
+  .toolbar .field { flex: 1 1 calc(50% - 8px); }
+  .toolbar .field:first-child, .toolbar .seg { flex: 1 1 100%; }
+  .seg { display: flex; } .seg button { height: 40px; flex: 1; font-size: .9rem; }
+  .page-head { margin-bottom: 10px; } .page-head .controls { width: 100%; }
+  .page-head .controls .seg { flex: 1; }
+  .notice { font-size: .86rem; }
+  .stat { padding: 10px 12px; } .stat .v { font-size: 1.2rem; }
+  .panel-head { align-items: flex-start; }
+  .panel-head h2 { font-size: 1.02rem; }
+  .jump { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-left: -12px; margin-right: -12px;
+    padding-left: 12px; }
+  .jump::-webkit-scrollbar { display: none; }
+  .jump button { white-space: nowrap; padding: 11px 12px; }
+  .kpis { gap: 12px 20px; } .kpi { min-width: 42%; }
+  .legend { gap: 6px 12px; }
+  .hero .summary { font-size: .98rem; }
+  .quote { padding: 10px 12px; }
+  .help { width: 22px; height: 22px; font-size: 12px; margin-left: 6px; vertical-align: 0; }
+  .help::after { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); top: auto; width: auto; font-size: .9rem; padding: 12px 14px; }
+  .stackv:last-child .help::after, .dl .help::after { left: 12px; right: 12px; }
+  summary { padding: 12px 0; }
+  .link-btn, p.more a { padding: 8px 0; display: inline-block; }
+  .linklist li { padding: 9px 0; }
+  .guide-hero h1 { font-size: 1.4rem; max-width: none; } .btn { height: 44px; width: 100%; justify-content: center; }
+  .guide-cta { gap: 8px; }
+  .net { min-height: 320px; }
+  .site-footer { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+
+  /* rows as cards */
+  .table-wrap:has(> table.cardable) { overflow: visible; }
+  table.cardable, table.cardable tbody { display: block; width: 100%; }
+  table.cardable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.cardable tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+  table.cardable tbody tr:last-child { border-bottom: 0; }
+  table.cardable tbody tr:hover td { background: none; }
+  table.cardable td, table.cardable td:first-child, table.cardable td:last-child { display: block; border: 0; padding: 0; text-align: left; min-width: 0; max-width: none; width: auto; white-space: normal; }
+  table.cardable td[data-k]::before { content: attr(data-k); display: block; font-size: .64rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; margin-bottom: 1px; }
+  table.cardable td.t, table.cardable td.st, table.cardable td.sp, table.cardable td.full { grid-column: 1 / -1; }
+  table.cardable td.t::before, table.cardable td.st::before { display: none; }
+  table.cardable td.t a { font-size: 1rem; line-height: 1.3; }
+  table.cardable td.t .sub, .stackv:last-child td.t .sub { white-space: normal; max-width: none; }
+  table.cardable td.sp .spark { width: 100%; height: 34px; }
+  table.cardable td .tag { vertical-align: 0; }
+  #list td.t { min-width: 0; }
+
+  /* numeric grids: scroll sideways, first column pinned, a shadow where more is hidden */
+  .table-wrap:not(:has(> table.cardable)) { background:
+      linear-gradient(to right, var(--surface) 30%, transparent) left / 28px 100% no-repeat local,
+      linear-gradient(to left, var(--surface) 30%, transparent) right / 28px 100% no-repeat local,
+      linear-gradient(to right, rgba(0, 0, 0, .22), transparent) left / 10px 100% no-repeat scroll,
+      linear-gradient(to left, rgba(0, 0, 0, .22), transparent) right / 10px 100% no-repeat scroll; }
+  .table-wrap:not(:has(> table.cardable)) th, .table-wrap:not(:has(> table.cardable)) td { background: transparent; }
+  .table-wrap:not(:has(> table.cardable)) th:first-child, .table-wrap:not(:has(> table.cardable)) td:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; max-width: 46vw; white-space: normal; }
+  .table-wrap:not(:has(> table.cardable)) th:first-child { background: var(--raise); }
+}

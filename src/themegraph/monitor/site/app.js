@@ -206,8 +206,8 @@ function themeTable(rows, cols, { empty = "No themes.", sort = null, dir = "desc
   const head = cols.map((k) => { const c = COLS[k], on = sortable && sort === k;
     const label = esc(colHead(c));
     return `<th${c.num ? ' class="num"' : ""}${c.tip ? ` title="${esc(c.tip)}"` : ""}${on ? ` aria-sort="${dir === "asc" ? "ascending" : "descending"}"` : ""}>${sortable && c.sort ? `<button type="button" data-sort="${k}">${label}</button>` : label}</th>`; }).join("");
-  return `<div class="table-wrap"><table class="themes">${caption ? `<caption>${esc(caption)}</caption>` : ""}<thead><tr>${head}</tr></thead><tbody>${
-    rows.map((r) => `<tr>${cols.map((k) => { const c = COLS[k]; return `<td class="${[c.num ? "num" : "", c.cls || ""].join(" ").trim()}">${c.cell(r)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-wrap"><table class="themes cardable">${caption ? `<caption>${esc(caption)}</caption>` : ""}<thead><tr>${head}</tr></thead><tbody>${
+    rows.map((r) => `<tr>${cols.map((k) => { const c = COLS[k]; return `<td class="${[c.num ? "num" : "", c.cls || "", k === "status" ? "st" : ""].join(" ").trim()}" data-k="${esc(colHead(c))}">${c.cell(r)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 const stat = (k, v, s = "", href = "") => `<${href ? `a href="${href}"` : "div"} class="stat"><span class="k">${k}</span><span class="v${/^[\d+−<]/.test(String(v).replace(/<[^>]+>/g, "")) ? "" : " word"}">${v}</span>${s ? `<span class="s">${s}</span>` : ""}</${href ? "a" : "div"}>`;
 const pageHead = (title, lede, right = "", eyebrow = "") => `<div class="page-head"><div>${eyebrow ? `<p class="eyebrow">${esc(eyebrow)}</p>` : ""}<h1>${esc(title)}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}</div>${right}</div>`;
@@ -351,6 +351,7 @@ function allThemes(params) {
       <label class="field">Kind of news<select id="f-tone">${opts([["", "Any"], ["headwind", "Headwind (problems)"], ["tailwind", "Tailwind (growth)"], ["mixed", "Mixed"]], q.tone)}</select></label>
       ${(S.index.theme_groups || []).length ? `<label class="field">Topic<select id="f-topic">${opts([["", "Any topic"], ...S.index.theme_groups.map((g) => [g.id, g.name])], q.topic)}</select></label>` : ""}
       <label class="field">Evidence<select id="f-evidence">${opts([["", "Any"], ["current", "Current"], ["missing", "No recent evidence"]], q.evidence)}</select></label>
+      <label class="field only-mobile">Sort by<select id="f-sortm"></select></label>
       <div class="seg" role="group" aria-label="Row detail"><button type="button" id="v-compact" aria-pressed="${!S.expanded}">Compact</button><button type="button" id="v-expanded" aria-pressed="${S.expanded}">With summaries</button></div>
     </form>
     <p class="count" id="count" aria-live="polite"></p>
@@ -380,10 +381,12 @@ function allThemes(params) {
       draw(k);
     }));
     if (focusSort) $(`#list [data-sort="${focusSort}"]`)?.focus();
+    $("#f-sortm").innerHTML = cols.filter((k) => COLS[k].sort).map((k) => `<option value="${k}"${k === sort ? " selected" : ""}>${esc(colHead(COLS[k]))}${k === sort ? (dir === "asc" ? " ↑" : " ↓") : ""}</option>`).join("");
     const p = new URLSearchParams(Object.entries({ ...f, sort: sort === "ret" ? "" : sort, dir: dir === (COLS[sort].text ? "asc" : "desc") ? "" : dir }).filter(([, v]) => v));
     history.replaceState(null, "", `#/themes${p.toString() ? "?" + p : ""}`);
   };
   ["f-q", "f-status", "f-sector", "f-route", "f-tone", "f-topic", "f-evidence"].forEach((id) => $("#" + id)?.addEventListener(id === "f-q" ? "input" : "change", () => draw()));
+  $("#f-sortm").addEventListener("change", (e) => { const k = e.target.value; sort = k; dir = COLS[k].text ? "asc" : "desc"; draw(); });
   const setView = (v) => { S.expanded = v; store.set("tm.expanded", v ? "1" : "0"); $("#v-compact").setAttribute("aria-pressed", String(!v)); $("#v-expanded").setAttribute("aria-pressed", String(v)); draw(); };
   $("#v-compact").addEventListener("click", () => setView(false));
   $("#v-expanded").addEventListener("click", () => setView(true));
@@ -874,9 +877,9 @@ function companiesPage(params) {
       return f.q.split(/\s+/).every((w) => hay.includes(w));
     });
     $("#c-count").textContent = `${rows.length} of ${all.length} companies`;
-    $("#c-list").innerHTML = rows.length ? `<section class="panel flush"><div class="table-wrap"><table class="companies dense"><thead><tr><th>Company</th><th>Sector</th><th title="Group of stocks it has traded with, beyond the market">Market cluster</th><th class="num">Held</th><th class="num">Discussing</th><th>Themes</th></tr></thead>
+    $("#c-list").innerHTML = rows.length ? `<section class="panel flush"><div class="table-wrap"><table class="companies dense cardable"><thead><tr><th>Company</th><th>Sector</th><th title="Group of stocks it has traded with, beyond the market">Market cluster</th><th class="num">Held</th><th class="num">Discussing</th><th>Themes</th></tr></thead>
       <tbody>${rows.map((c) => { const cl = clusterOf[c.symbol]; const held = c.themes.filter((t) => t.in_basket).length;
-        return `<tr><td>${company(c.symbol)}</td><td>${esc(c.sector || "—")}</td><td>${cl ? `<a href="#/clusters">${esc(clusterName(mc, cl).replace(/^ \(|\)$/g, "") || `Cluster ${cl}`)}</a>` : `<span class="na">—</span>`}</td><td class="num">${held}</td><td class="num">${c.themes.length - held}</td><td>${c.themes.length ? `<div class="ctags">${c.themes.map(tag).join("")}</div>` : `<span class="na">In no active theme</span>`}</td></tr>`; }).join("")}</tbody></table></div></section>`
+        return `<tr><td class="t">${company(c.symbol)}</td><td data-k="Sector">${esc(c.sector || "—")}</td><td data-k="Market cluster">${cl ? `<a href="#/clusters">${esc(clusterName(mc, cl).replace(/^ \(|\)$/g, "") || `Cluster ${cl}`)}</a>` : `<span class="na">—</span>`}</td><td class="num" data-k="Held">${held}</td><td class="num" data-k="Discussing">${c.themes.length - held}</td><td class="full" data-k="Themes">${c.themes.length ? `<div class="ctags">${c.themes.map(tag).join("")}</div>` : `<span class="na">In no active theme</span>`}</td></tr>`; }).join("")}</tbody></table></div></section>`
       : `<p class="empty">No companies match these filters.</p>`;
     const p = new URLSearchParams(Object.entries(f).filter(([, v]) => v));
     history.replaceState(null, "", `#/companies${p.toString() ? "?" + p : ""}`);
@@ -922,10 +925,10 @@ function companyPage(sym) {
       <div class="grid g-main">
         <div class="stackv">
           <section class="panel"><div class="panel-head"><div><h2>Themes</h2><p class="note">Active themes this company is part of. “Share of theme” is its share of the theme's passages; “weight” is its share of the basket's value now.</p></div></div>
-            ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>Theme</th><th>Status</th><th>Role</th><th class="num">Share of theme</th><th class="num">Weight</th><th class="num">${esc(PERIODS[S.period][0])} basket return</th><th class="num">vs ${esc(b)}</th></tr></thead>
-              <tbody>${rows.map(({ t, r }) => { const x = periodReturn(r); return `<tr><td class="t"><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a></td><td><span class="meta">${chip(r.status)}${toneTag(r)}</span></td><td>${t.in_basket ? "Held" : "Discussing"}</td>
-                <td class="num">${t.share_of_theme ? share(t.share_of_theme) : `<span class="na">—</span>`}</td><td class="num">${t.in_basket && t.weight_now != null ? share(t.weight_now, 1) : `<span class="na">—</span>`}</td>
-                <td class="num">${x.na ? `<span class="na" title="${esc(x.na)}">n/a</span>` : `${pct(x.theme)} ${basisTag(x.basis)}`}</td><td class="num">${x.na ? `<span class="na">—</span>` : pts(x[`excess_vs_${b}`])}</td></tr>`; }).join("")}</tbody></table></div>
+            ${rows.length ? `<div class="table-wrap"><table class="cardable"><thead><tr><th>Theme</th><th>Status</th><th>Role</th><th class="num">Share of theme</th><th class="num">Weight</th><th class="num">${esc(PERIODS[S.period][0])} basket return</th><th class="num">vs ${esc(b)}</th></tr></thead>
+              <tbody>${rows.map(({ t, r }) => { const x = periodReturn(r); return `<tr><td class="t"><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a></td><td class="st"><span class="meta">${chip(r.status)}${toneTag(r)}</span></td><td data-k="Role">${t.in_basket ? "Held" : "Discussing"}</td>
+                <td class="num" data-k="Share of theme">${t.share_of_theme ? share(t.share_of_theme) : `<span class="na">—</span>`}</td><td class="num" data-k="Weight">${t.in_basket && t.weight_now != null ? share(t.weight_now, 1) : `<span class="na">—</span>`}</td>
+                <td class="num" data-k="Basket return">${x.na ? `<span class="na" title="${esc(x.na)}">n/a</span>` : `${pct(x.theme)} ${basisTag(x.basis)}`}</td><td class="num" data-k="vs ${esc(b)}">${x.na ? `<span class="na">—</span>` : pts(x[`excess_vs_${b}`])}</td></tr>`; }).join("")}</tbody></table></div>
               <p class="note" style="margin-top:8px">Returns are the whole basket's, not this company's own.</p>` : `<p class="empty">In no active theme this month.</p>`}</section>
           ${S.index.business ? `<section class="panel"><div class="panel-head"><div><h2>Stated business relationships</h2><p class="note">What covered companies have said about each other in calls and filings over the last ${S.index.business.lookback_months} months, each read from the quoted passage. A statement can be out of date; unnamed counterparties cannot be found.</p></div></div>
             ${biz.length ? `<ul class="plain bizlist">${biz.slice(0, 12).map(bizItem).join("")}</ul>${biz.length > 12 ? `<p class="more"><a href="#/network">All ${biz.length} on Relationships →</a></p>` : ""}` : `<p class="empty">${S.index.business.pairs_read ? "No stated relationship with another covered company has been found." : "Relationships have not been read yet in this release."}</p>`}</section>` : ""}
@@ -1472,6 +1475,10 @@ async function start() {
   $("#release").textContent = `Release ${S.index.release}`;
   shellStatus();
   bindSearch();
+  // A phone's search box is too narrow for the long prompt.
+  const narrow = matchMedia("(max-width: 720px)");
+  const prompt = () => { $("#gs").placeholder = narrow.matches ? "Search" : "Search themes and companies"; };
+  prompt(); narrow.addEventListener?.("change", prompt);
   window.addEventListener("hashchange", route);
   route();
 }
