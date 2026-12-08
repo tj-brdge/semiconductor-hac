@@ -231,11 +231,13 @@ Close other applications and run it again; text already embedded is not paid
 for twice. For a rebuild, see above. The last full build (127 companies) peaked
 near 11 GB; a ten-year build of 154 has not been measured here.
 
-### "Documents arrived late"
+### "Documents downloaded late"
 
 A document was public in an earlier month's window but was downloaded only after that
 month-end had been processed. Processed months are never rebuilt, so they were measured
-without it; it counts from the next month-end on. To see how much that matters:
+without it; it counts only in later month-ends whose window still reaches back to it. The
+notice gives two numbers: distinct documents, and month-end counts (a document is counted once
+for every month-end whose window held it). To see how much that matters:
 
 ```
 uv run themegraph monitor late
@@ -244,17 +246,24 @@ uv run themegraph monitor late
 It reads only what is stored (no download, no model) and writes
 `<state>/late_documents.md`: the distinct documents, their share of each month's text and of
 each company's own text, and the themes where the company's passage count rose once they
-arrived. Read the last part as an upper bound: that month's other new documents count too.
+arrived. The report describes; it does not attribute. Processed month-ends are append-only and
+are not rewritten, and a rise in a company's passage count after its late documents arrived
+is not shown to be caused by them: that month's newly published documents count too.
 
 ### Is the output good enough to build on?
 
-Every refresh writes `<state>/quality.md` (and `quality.json`): counts of the weaknesses a
-reader would want to know about. Active themes still under keywords, themes carried by one
-company, statuses that changed and changed back, pairs that share most of their keywords,
-themes found almost only in filings, themes whose latest month could not be observed,
-companies missing a source, and what failed in the last run. It is a list of things to
-read, not a grade: there is no score, and nothing in it feeds the monitor. To write it
-without a refresh:
+Every refresh writes `<state>/quality.md` (and `quality.json`): a review queue. It lists
+active themes that match a stated pattern, for a person to read: shown under keywords (a
+title was attempted and the subject judged unclear, or no title attempted yet),
+filing-heavy, possible overlaps, recent status reversals, one-company themes, and themes
+whose latest month could not be observed. Themes on more than one list come first, with
+the reasons side by side. It also lists, company by company, which listed companies lack
+a kind of document in the current window or have a short filing history, and what failed
+in the last run. An item on a list is not an error, and there is no score. The
+definitions and cut-offs are printed in the report; they choose what is listed and are not
+rules of the monitor. The same source coverage is published with the release and shown on
+the site's method page, on the affected companies and on the themes that hold them. To
+write the report without a refresh:
 
 ```
 uv run themegraph monitor quality

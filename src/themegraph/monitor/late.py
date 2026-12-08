@@ -160,6 +160,10 @@ def markdown(rep: dict, names: dict[str, str] | None = None) -> str:
            "A document is late for a month-end when it was public in that month's "
            f"{rep['window_days']}-day window but was first downloaded after the month-end was "
            "processed. Read-only report; nothing was changed.", "",
+           "Month-ends already processed are append-only: they were measured with the "
+           "documents held at the time and are not rewritten when a document arrives "
+           "later. This report describes what was missing and how large it was. It does "
+           "not say that a late document caused any later change in a theme.", "",
            f"- **{len(docs)} distinct documents** from {len({d['symbol'] for d in docs})} "
            f"companies. Counted month by month they add up to {rep['total_month_end_counts']}, "
            "because one document is late for every month-end whose window held it.",
@@ -194,16 +198,21 @@ def markdown(rep: dict, names: dict[str, str] | None = None) -> str:
         out.append(f"| {who(d['symbol'])} | {d['doc_type']} | {d['available']} | "
                    f"{d['first_downloaded']} | {d['words']:,} | {d['month_ends_missed']} | "
                    f"{what} |")
-    out += ["", "## Where they show up", "",
-            "Only companies with truly absent documents are listed. "
-            "For each company: the first month-end processed after its late documents arrived, "
-            "and the themes where its passage count rose on the month before. Part of each rise "
-            "is download timing, not new discussion. Other documents the company published "
-            "that month contribute too, so read these as an upper bound.", ""]
+    out += ["", "## Passage counts after they arrived", "",
+            "This section describes; it does not attribute. Only companies with truly "
+            "absent documents are listed. For each: the first month-end processed after "
+            "its late documents arrived, and the themes where the company's passage count "
+            "was higher than the month before. That month also holds every document the "
+            "company newly published, and this report cannot separate the two. So a rise "
+            "here is not shown to be caused by the late documents, and it is not evidence "
+            "of new discussion either: it marks where a reader should allow for download "
+            "timing before reading a change as a change in what companies said.", ""]
     for c in rep["themes"]:
         if not c["first_month_end_with_them"]:
             out.append(f"- **{who(c['symbol'])}:** no month-end has been processed since they "
-                       "arrived; the effect will appear at the next one.")
+                       "arrived, so there is nothing to compare yet. They can count only in "
+                       "later month-ends whose window still reaches back to the day they "
+                       "became public; older ones are never counted.")
             continue
         out.append(f"### {who(c['symbol'])} — {c['first_month_end_with_them'][:10]} against "
                    f"{(c['compared_with'] or 'nothing earlier')[:10]}")

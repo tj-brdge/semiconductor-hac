@@ -40,8 +40,12 @@ def test_each_weakness_is_counted_once_and_named():
     q = quality(_reg(), vectors={"t1": np.array([1.0, 0.0]), "t2": np.array([1.0, 0.0])})
     assert q["inventory"] == {"published": 5, "active": 4,
                               "by_status": {"stable": 3, "cooling": 1, "inactive": 1}}
-    assert q["names"]["titled"] == 1 and q["names"]["unclear subject"] == 1
-    assert q["names"]["keywords only"] == 2
+    # Three themes are shown under keywords, for two different reasons that add up.
+    nm = q["names"]
+    assert (nm["titled"], nm["under_keywords"], nm["judged_unclear"], nm["awaiting_title"]) \
+        == (1, 3, 1, 2)
+    assert {r["id"]: r["why"] for r in nm["list"]} == {
+        "t2": "judged_unclear", "t3": "awaiting_title", "t4": "awaiting_title"}
     assert [(c["id"], c["company"], c["share"]) for c in
             q["concentration"]["one_company_majority"]] == [("t1", "AAA", 0.9)]
     # the inactive theme is not measured, however concentrated or similar it is
@@ -57,6 +61,30 @@ def test_each_weakness_is_counted_once_and_named():
     assert q["sources"] is None and q["run"] is None    # not given, so not claimed
 
 
+def test_themes_on_more_than_one_list_are_read_first_without_a_score():
+    q = quality(_reg(), vectors={})
+    first = q["read_first"]
+    # t2: unclear subject, filing-heavy and a possible overlap. t1: one company and
+    # an overlap. A theme on one list only (t3, t4) is not repeated here.
+    assert [r["id"] for r in first] == ["t2", "t1"]
+    assert first[0]["reasons"] == ["subject judged unclear", "95% filing text",
+                                   "possible overlap with t1"]
+    assert not any(k in r for r in first for k in ("score", "grade", "rank"))
+    text = markdown(q)
+    assert text.startswith("# Review queue")
+    assert "not errors and not a grade" in text and "There is no score" in text
+    assert "| Active themes shown under keywords | 3 of 4 (75%) |" in text
+    assert "| - a title was attempted and the subject judged unclear | 1 |" in text
+    assert "| - no title attempted yet | 2 |" in text
+    # the definitions and cut-offs stay on the page
+    for term in ("Filing-heavy", "Possible overlap", "Status reversal"):
+        assert f"| {term} |" in text
+    assert "at least 90% of the theme's passages" in text
+    assert "at least 4 of their top 8 keywords" in text
+    assert "They are not rules of the monitor" in text
+    assert "a title was attempted; the subject was judged unclear" in text
+
+
 def test_sources_and_the_last_run_are_reported_when_given():
     docs = pd.DataFrame([
         {"symbol": "AAA", "doc_type": "transcript", "available_at": "2026-11-01"},
@@ -66,13 +94,26 @@ def test_sources_and_the_last_run_are_reported_when_given():
     co = [SimpleNamespace(symbol=s, listed=None, delisted=d) for s, d in
           (("AAA", None), ("BBB", None), ("CCC", None), ("GONE", dt.date(2026, 10, 5)))]
     status = {"ok": True, "warnings": {"labels": "TypeError: no key"},
-              "late_documents": {"total": 81}, "price_gaps": [{}], "pending_snapshots": []}
+              "late_documents": {"total": 81, "distinct": 18}, "price_gaps": [{}],
+              "pending_snapshots": []}
     q = quality(_reg(), docs=docs, issuers=co, status=status)
-    assert q["sources"] == {"listed": 3, "no_documents": ["CCC"], "no_transcript": ["BBB"],
-                            "no_filing_or_site": []}
+    src = q["sources"]
+    assert (src["listed"], src["no_documents"], src["no_transcript"],
+            src["no_filing_or_site"]) == (3, ["CCC"], ["BBB"], [])
+    by = {r["symbol"]: r for r in src["companies"]}
+    assert set(by) == {"AAA", "BBB", "CCC"}                  # the delisted one is not listed
+    assert by["BBB"]["gap"] == "no transcript" and by["BBB"]["filing"] == 1
+    assert by["CCC"]["gap"] == "no documents" and by["CCC"]["last_document"] == "2025-01-02"
+    # AAA has both kinds, but its first filing is weeks old: little filing history
+    assert by["AAA"]["gap"] is None and by["AAA"]["filings_begin_recently"]
+    assert by["AAA"]["first_filing"] == "2026-11-02"
     assert q["run"]["failed_optional_steps"] == {"labels": "TypeError: no key"}
-    assert q["run"]["late_documents"] == 81 and q["run"]["price_gaps"] == 1
+    assert q["run"]["late_document_month_end_counts"] == 81
+    assert q["run"]["late_documents_distinct"] == 18 and q["run"]["price_gaps"] == 1
     text = markdown(q)
-    assert "| Active themes | 4 |" in text and "no score" in text
+    assert "| Active themes | 4 |" in text
     assert "AAA supplies 90% of 10 passages" in text
-    assert "- No earnings-call transcript: BBB" in text and "- labels: TypeError" in text
+    assert "| BBB | 0 | 1 | 0 | 2026-10-02 | 2026-10-02 | " \
+           "No earnings-call transcript in the window; Filings begin 2026-10-02" in text
+    assert "18 distinct documents, 81 month-end counts" in text
+    assert "- Optional step failed: labels: TypeError" in text

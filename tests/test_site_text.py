@@ -1,0 +1,93 @@
+"""What the site must say about returns, coverage and late documents
+(monitor/site/app.js). The site is static JavaScript with no build step, so these
+check the source: the small pure helpers are run with Node when it is installed, and
+the standing statements are checked as text."""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+APP = (Path(__file__).parents[1] / "src/themegraph/monitor/site/app.js").read_text()
+
+
+def _helper(name: str) -> str:
+    m = re.search(rf"^const {name} = .*$", APP, re.M)
+    assert m, f"{name} is no longer a one-line helper"
+    return m.group(0)
+
+
+def _function(name: str) -> str:
+    start = APP.index(f"function {name}(")
+    return APP[start:APP.index("\n}\n", start)]
+
+
+def _node(script: str):
+    if not shutil.which("node"):
+        pytest.skip("Node is not installed")
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def test_a_missing_number_is_never_printed_as_zero():
+    got = _node('const MINUS = "-";' + _helper("num") + _helper("pct") + _helper("pts")
+                + "console.log(JSON.stringify([num(null), num(undefined), num(NaN), num(0),"
+                  " num(1.26), num(-2), pct(null), pts(undefined)]))")
+    assert got[:3] == ["—", "—", "—"] and got[3] == "0.0"       # a real zero still prints
+    assert got[4:6] == ["+1.3", "-2.0"] and got[6:] == ["—", "—"]
+
+
+def test_late_documents_are_counted_as_documents_and_as_month_end_counts():
+    got = _node(_helper("lateCount") + "console.log(JSON.stringify(["
+                "lateCount({distinct: 18, total: 81}), lateCount({total: 81}),"
+                "lateCount({distinct: 1, total: 3})]))")
+    assert got == ["18 documents (81 month-end counts)", "81 month-end counts of documents",
+                   "1 document (3 month-end counts)"]
+    assert "documents arrived late.</b>" not in APP          # the old count-only wording
+    note = _helper("LATE_NOTE")
+    assert "append-only and are not rewritten" in note
+    assert "does not show that any later change in a theme was caused" in note
+
+
+def test_returns_always_carry_their_basis_and_dates():
+    line = _function("basisLine")
+    for must in ("The live record began on", "of observed prices",
+                 "equal starting capital", "weights drift", "nothing is rebalanced",
+                 "no trading costs are deducted", "almost all simulated",
+                 "not evidence that themes predict performance"):
+        assert must in line, must
+    # shown with the returns on the overview, the themes list and every theme page
+    assert APP.count("${basisLine()}") >= 2 and "+ basisLine();" in APP
+    # every row of a theme's returns table states its window and what it is made of
+    assert "<th>Window and basis</th>" in APP
+    win = _function("windowText")
+    assert "all simulated" in win and "all observed after publication" in win
+    assert "simulated to ${fmtDate(liveStart)}, live after" in win
+
+
+def test_a_theme_with_no_session_since_publication_is_awaiting_not_zero():
+    assert 'const AWAITING = "Awaiting first session";' in APP
+    assert "That is not a return of zero." in _helper("AWAITING_WHY")
+    assert 'm.status === "awaiting_entry") return { na: AWAITING_WHY, short: AWAITING }' in APP
+    assert "Not bought yet" not in APP
+    # the live row is always present: it says so when there is no live return yet
+    assert '${retRow("live", "Live period")}' in APP
+    assert "no live return exists yet" in APP
+
+
+def test_source_and_benchmark_limits_are_shown_where_they_apply():
+    assert "function sourceCoverageTable()" in APP and "${sourceCoverageTable()}" in APP
+    for gap in ("no documents in the current window",
+                "no earnings-call transcript in the current window",
+                "transcripts only: no filing or company-site document",
+                "so there is little filing history"):
+        assert gap in APP, gap
+    # on the theme's company panel and on the company's own page
+    assert APP.count("${coverageNote(") == 2
+    # sectors with no sector benchmark are named, with the reason no benchmark is added
+    assert "Sectors with no sector benchmark." in APP
+    assert "No benchmark is added here without a documented case" in APP
+    assert "they are real estate trusts" in APP
+    assert "no sector benchmark is configured for it" in APP

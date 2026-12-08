@@ -390,6 +390,7 @@ def refresh(state_dir: Path, site_dir: Path, *, fixtures: bool = False,
                     "price_gaps": book_box.get("gaps") or price_gaps(
                         book_box["book"], ctxd["universe"], mcfg),
                     "late_documents": late_documents(reg, ctxd["docs"]),
+                    "source_coverage": _source_coverage(reg, ctxd),
                     "completeness": {**mcfg.completeness.model_dump(),
                                      "doc_watermark": ctxd.get("doc_watermark")},
                     "go_live": reg.data.get("go_live"),
@@ -551,6 +552,18 @@ def _complete(todo: list, watermark: dict | None, mcfg: MonitorConfig) -> tuple[
     return ready, pending
 
 
+def _source_coverage(reg: Registry, d: dict) -> dict | None:
+    """Which listed companies lack a kind of document in the current window
+    (monitor/quality.py `sources`). Published so the limitation is shown where the
+    affected companies and themes are read; it changes no measure."""
+    from .quality import sources
+    snaps = reg.data.get("snapshots", [])
+    if not snaps:
+        return None
+    return sources(d["docs"], d["universe"].issuers, pd.Timestamp(snaps[-1]),
+                   d["cfg"].text.window_days)
+
+
 def late_documents(reg: Registry, docs: pd.DataFrame) -> dict | None:
     """Documents that were eligible for a month-end already processed but were first
     downloaded after it was processed. History is append-only, so those month-ends
@@ -561,7 +574,7 @@ def late_documents(reg: Registry, docs: pd.DataFrame) -> dict | None:
     meta = reg.data.get("snapshot_meta", {})
     seen = pd.to_datetime(docs["first_seen_at"], utc=True)
     avail = pd.to_datetime(docs["available_at"], utc=True)
-    by = {}
+    by, ids = {}, set()
     for ts in reg.data.get("snapshots", [])[-12:]:
         done = meta.get(ts, {}).get("processed_at")
         if not done:
@@ -570,7 +583,11 @@ def late_documents(reg: Registry, docs: pd.DataFrame) -> dict | None:
                         & (avail > pd.Timestamp(ts) - pd.Timedelta(days=180))]
         if len(late):
             by[ts] = {"documents": int(len(late)), "symbols": sorted(set(late["symbol"]))[:20]}
-    return {"total": int(sum(v["documents"] for v in by.values())), "by_snapshot": by,
+            ids.update(late["doc_id"] if "doc_id" in late else [])
+    # `total` adds the month-ends up, so one document late for six month-ends counts
+    # six times; `distinct` counts each document once.
+    return {"total": int(sum(v["documents"] for v in by.values())),
+            "distinct": len(ids) if ids else None, "by_snapshot": by,
             "note": "eligible for these month-ends but downloaded after they were processed; "
                     "not added to them (history is append-only), included in later "
                     "month-ends while inside the 180-day window"} if by else None

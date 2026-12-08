@@ -16,7 +16,8 @@ import { fmtDate, lineChart, sparkline } from "./chart.js";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const MINUS = "−";
-const num = (x, d = 1) => `${x < 0 ? MINUS : x > 0 ? "+" : ""}${Math.abs(x).toFixed(d)}`;
+// A missing number is never printed as zero: null, undefined and NaN show as a dash.
+const num = (x, d = 1) => x == null || Number.isNaN(x) ? "—" : `${x < 0 ? MINUS : x > 0 ? "+" : ""}${Math.abs(x).toFixed(d)}`;
 const pct = (x, d = 1) => x == null ? "—" : `<span class="${x > 0 ? "pos" : x < 0 ? "neg" : ""}">${num(x * 100, d)}%</span>`;
 const pts = (x, d = 1) => x == null ? "—" : `<span class="${x > 0 ? "pos" : x < 0 ? "neg" : ""}">${num(x * 100, d)} pts</span>`;
 const plainPct = (x) => x == null ? "n/a" : `${num(x * 100, 1)}%`;
@@ -39,6 +40,58 @@ if (!PERIODS[S.period]) S.period = "12m";
 const chip = (s) => `<span class="chip ${esc(s)}">${esc(STATUS[s] || s)}</span>`;
 const basisTag = (b) => b ? `<span class="tag ${BASIS[b][1]}" title="${b === "live" ? "Prices observed after the theme was published" : "Includes a historical simulation of what the rule would have held"}">${BASIS[b][0]}</span>` : "";
 const months = (sessions) => Math.max(0, Math.floor((sessions || 0) / 21));
+const daysBetween = (x, y) => (x && y ? Math.round((Date.parse(String(y).slice(0, 10)) - Date.parse(String(x).slice(0, 10))) / 864e5) : null);
+// How old the live record is: calendar days of observed prices since the monitor went live.
+const liveAge = () => daysBetween(S.index?.go_live, S.index?.data_as_of?.prices);
+// One document is late for every month-end whose window held it, so the month-end
+// counts add up to more than the number of documents. Say both when both are known.
+const lateCount = (l) => l.distinct ? `${l.distinct} document${l.distinct === 1 ? "" : "s"} (${l.total} month-end counts)` : `${l.total} month-end counts of documents`;
+const LATE_NOTE = "They were public in the window of month-ends already processed, which were measured without them. Processed month-ends are append-only and are not rewritten; a late document counts only in later month-ends whose window still reaches it. This describes what was missing. It does not show that any later change in a theme was caused by these documents.";
+const AWAITING = "Awaiting first session";
+// Source coverage (index.source_coverage, from monitor/quality.py): which listed
+// companies lack a kind of document in the current window. A fact about what was
+// downloaded; shown wherever the affected company or theme is read.
+const GAP = { "no documents": "no documents in the current window", "no transcript": "no earnings-call transcript in the current window",
+  "transcript only": "transcripts only: no filing or company-site document" };
+const gapOf = (sym) => (S.index?.source_coverage?.companies || []).find((x) => x.symbol === sym);
+const gapText = (g) => [g.gap ? GAP[g.gap] : "", g.filings_begin_recently ? `filings begin ${fmtDate(g.first_filing)}, so there is little filing history` : ""].filter(Boolean).join("; ");
+function coverageNote(symbols) {
+  const hit = symbols.map(gapOf).filter(Boolean);
+  if (!hit.length) return "";
+  const more = hit.length > 4 ? hit.splice(4).length : 0;
+  return `<p class="notice" role="note"><span><b>Source limits.</b> ${hit.map((g) => `${esc(nameOf(g.symbol))}${nameOf(g.symbol) === g.symbol ? "" : ` (<span class="mono">${esc(g.symbol)}</span>)`}: ${esc(gapText(g))}`).join(". ")}${more ? `, and ${more} more` : ""}. A theme can only be seen in the kinds of text a company has, so ${hit.length + more === 1 ? "this company is" : "these companies are"} under-represented here. <a href="#/method#coverage">Coverage →</a></span></p>`;
+}
+// Sectors with companies but no sector benchmark configured.
+const SECTOR_REF_NOTE = { "Data-centre operators": "they are real estate trusts, so neither a technology index nor the broad market is a like-for-like yardstick" };
+function sectorsWithoutReference() {
+  const rule = S.index?.benchmark_rule?.sector_benchmarks || {};
+  if (!Object.keys(rule).length) return [];
+  return Object.entries(S.index?.universe?.sectors || {}).filter(([k]) => !rule[k]).sort((a, b) => b[1] - a[1]);
+}
+function sourceCoverageTable() {
+  const c = S.index?.source_coverage;
+  if (!c) return "";
+  const rows = c.companies || [];
+  return `<h3>Missing sources by company</h3>
+    <p>Documents public in the ${c.window_days} days to ${esc(fmtDate(c.as_of))}, for the ${c.listed} listed companies. ${rows.length ? "The companies below lack a kind of document, or have only a short filing history. They are still read through what they have, but a theme can only be seen in the kinds of text a company has, so they are under-represented. This is a limit of the data, not a judgement of the company." : "Every listed company has transcripts and filings in the window."}</p>
+    ${rows.length ? `<div class="table-wrap"><table class="dense cardable"><thead><tr><th>Company</th><th class="num">Transcripts</th><th class="num">Filings</th><th class="num">Company site</th><th>Last document</th><th>First filing</th><th>Limitation</th></tr></thead>
+      <tbody>${rows.map((g) => `<tr><td class="first"><a href="#/company/${encodeURIComponent(g.symbol)}">${esc(nameOf(g.symbol))}</a>${nameOf(g.symbol) === g.symbol ? "" : ` <span class="mono muted">${esc(g.symbol)}</span>`}</td><td class="num" data-k="Transcripts">${g.transcript}</td><td class="num" data-k="Filings">${g.filing}</td><td class="num" data-k="Company site">${g["company site"]}</td><td data-k="Last document">${g.last_document ? esc(fmtDate(g.last_document)) : "none"}</td><td data-k="First filing">${g.first_filing ? esc(fmtDate(g.first_filing)) : "none"}</td><td data-k="Limitation">${esc(gapText(g))}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
+}
+const AWAITING_WHY = "No benchmark session has closed since publication, so no return exists yet. That is not a return of zero.";
+// What a return window is made of, in words, with its dates. `liveStart` is the last
+// simulated close (where the observed stretch begins) when the theme has one.
+function windowText(r, liveStart) {
+  if (!r) return "";
+  const span = `${fmtDate(r.start)} – ${fmtDate(r.end)}`;
+  if (r.basis === "live") return `${span} · all observed after publication`;
+  if (r.basis === "reconstructed") return `${span} · all simulated`;
+  return liveStart ? `${span} · simulated to ${fmtDate(liveStart)}, live after` : `${span} · part simulated, part live`;
+}
+// The standing statement of what the returns on a page are. Shown wherever returns are.
+function basisLine() {
+  const n = liveAge(), g = S.index?.go_live;
+  return `<p class="note basis" data-basis-line><b>How to read returns here.</b> The live record began on ${esc(fmtDate(g))}${n == null ? "" : `: ${n} day${n === 1 ? "" : "s"} of observed prices`}. Any part of a return window before a theme's publication is <span class="tag sim">Simulated</span>: rebuilt afterwards from history with today's company list. A window tagged <span class="tag sim">Sim + live</span> mixes the two, and over 3, 6 or 12 months it is almost all simulated. Baskets give each company equal starting capital and are then held: weights drift with prices, nothing is rebalanced, and no trading costs are deducted. A record this short is not evidence that themes predict performance. <a href="#/research">What is and is not established →</a></p>`;
+}
 const bench = () => S.B[0];
 // Company display: the name with its ticker when the coverage list has one.
 const nameOf = (sym) => S.index?.company_names?.[sym] || sym;
@@ -95,7 +148,7 @@ function notices(demo = false) {
 
   const late = S.index?.late_documents;
   if (late?.total) {
-    out.push(`<div class="notice" role="note"><span class="icon" aria-hidden="true">i</span><div><b>${late.total} documents arrived late.</b> They were eligible for month-ends already processed and are not added to those; they count in later months. <a href="#/method#freshness">Details</a></div></div>`);
+    out.push(`<div class="notice" role="note"><span class="icon" aria-hidden="true">i</span><div><b>${lateCount(late)} downloaded late.</b> ${LATE_NOTE} <a href="#/method#freshness">Details</a></div></div>`);
   }
   const stale = Object.entries(st?.stale || {}).filter(([, v]) => v).map(([k]) => (k === "documents" ? "earnings calls and filings" : k));
   if (stale.length) {
@@ -121,7 +174,8 @@ function bindPeriod(root, rerender) {
 
 function periodReturn(row) {
   const m = row.market;
-  if (m.status !== "ok") return { na: m.status === "awaiting_entry" ? "Not bought yet" : m.status === "unavailable" ? "Not valued" : "No prices" };
+  if (m.status === "awaiting_entry") return { na: AWAITING_WHY, short: AWAITING };
+  if (m.status !== "ok") return { na: m.status === "unavailable" ? "Not valued" : "No prices" };
   const r = m.returns?.[S.period];
   if (!r) return { na: `${months(m.sessions)} months of prices; not enough for ${PERIODS[S.period][1]}` };
   return r;
@@ -179,7 +233,7 @@ const COLS = {
     cell: (r) => r.emergence.growth_3m == null ? `<span class="na">—</span>` : `${r.emergence.growth_3m.toFixed(2)}×` },
   months: { h: "Months of 12", num: true, sort: (r) => r.strength.persistence_12, tip: "Months in the last twelve in which the theme was discussed", cell: (r) => r.strength.persistence_12 ?? "—" },
   ret: { h: () => `${PERIODS[S.period][0]} return`, num: true, sort: (r) => periodReturn(r).theme, tip: "Equal-weight basket, not rebalanced",
-    cell: (r) => { const x = periodReturn(r); return x.na ? `<span class="na" title="${esc(x.na)}">n/a</span>` : `${pct(x.theme)} ${basisTag(x.basis)}`; } },
+    cell: (r) => { const x = periodReturn(r); return x.na ? `<span class="na" title="${esc(x.na)}">${esc(x.short || "n/a")}</span>` : `<span title="${esc(windowText(x) + (x.basis === "mixed" && r.market.live_days != null ? `; the last ${r.market.live_days} session${r.market.live_days === 1 ? "" : "s"} are live` : ""))}">${pct(x.theme)} ${basisTag(x.basis)}</span>`; } },
   ex: { h: () => `vs ${bench()}`, num: true, sort: (r) => periodReturn(r)[`excess_vs_${bench()}`], tip: "Basket return minus the benchmark's, in percentage points",
     cell: (r) => { const x = periodReturn(r); return x.na ? `<span class="na">—</span>` : pts(x[`excess_vs_${bench()}`]); } },
   trend: { h: "3m vs bench", num: true, sort: (r) => r.market.trend?.excess_3m_pp, tip: "Three-month return minus the benchmark's, in points", cell: (r) => r.market.trend?.excess_3m_pp == null ? `<span class="na">—</span>` : pts(r.market.trend.excess_3m_pp / 100) },
@@ -327,7 +381,8 @@ function overview() {
         <p class="more">${more(established, "allEstablished", "more-es")}</p></section>
       ${newly.length ? `<section class="panel"><div class="panel-head"><h2>Newly covered ${help("Visible because coverage expanded: long-running discussion among newly added companies, found in their earlier documents. Not counted as emerging, and tracked only from publication.")}</h2></div>
         ${themeTable(newly.slice(0, 8), ["theme", "status", "cos", "months", "ret", "ex"], {})}</section>` : ""}
-      <p class="note" style="margin-top:12px"><span class="tag sim">Simulated</span> history rebuilt after the fact with today's company list · <span class="tag live">Live</span> observed after publication · baskets are equal-weight and not rebalanced · nothing here has been shown to predict returns. <a href="#/research">What is and is not established →</a> · <a href="#/themes?status=cooling">${(L.cooling || []).length} cooling</a> and <a href="#/themes?status=inactive">${L.inactive.length} inactive</a> themes are kept with their history.</p>`;
+      ${basisLine()}
+      <p class="note"><a href="#/themes?status=cooling">${(L.cooling || []).length} cooling</a> and <a href="#/themes?status=inactive">${L.inactive.length} inactive</a> themes are kept with their history.</p>`;
     bindPeriod($("#main"), render);
     $("#more-es")?.addEventListener("click", () => { S.allEstablished = !S.allEstablished; render(); $("#more-es")?.focus(); });
     $("#more-em")?.addEventListener("click", () => { S.allFeatured = !S.allFeatured; render(); $("#more-em")?.focus(); });
@@ -382,7 +437,7 @@ function allThemes(params) {
     const nActive = S.index.themes.filter((r) => !["inactive", "merged"].includes(r.status)).length;
     $("#count").innerHTML = f.status === "active" ? `${rows.length} of ${nActive} active themes · <a href="#/themes?status=all">show all ${S.index.themes.length}, including inactive</a>` : `${rows.length} of ${S.index.themes.length} themes`;
     const cols = ["theme", "status", ...((S.index.theme_groups || []).length ? ["topic"] : []), "first", "cos", "growth", "months", "ret", "ex", "spark", "together", "share"];
-    $("#list").innerHTML = themeTable(rows, cols, { empty: "No themes match these filters.", sort, dir, sortable: true });
+    $("#list").innerHTML = themeTable(rows, cols, { empty: "No themes match these filters.", sort, dir, sortable: true }) + basisLine();
     $("#list").querySelectorAll("[data-sort]").forEach((btn) => btn.addEventListener("click", () => {
       const k = btn.dataset.sort;
       if (k === sort) dir = dir === "asc" ? "desc" : "asc"; else { sort = k; dir = COLS[k].text ? "asc" : "desc"; }
@@ -478,7 +533,7 @@ function themeStats(t, m, B, held, others) {
     ${stat("Discussion", esc(STATUS[t.status] || t.status), ob && !ob.current ? `Carried from ${esc(fmtDate(ob.last_observed, true))}: no recent evidence` : g == null ? "No three-month comparison yet" : `Latest month ${g.toFixed(2)}× its share three months ago`)}
     ${stat("Companies", m.n_issuers ?? "—", held.length ? `${held.length} held in the basket${others.length ? `, ${others.length} discussing only` : ""}` : "No basket yet")}
     ${stat("Share of text", share(m.share, 1), `Discussed in ${m.persistence_12 ?? "—"} of the last 12 months`)}
-    ${stat(r ? `Basket · ${r === R["12m"] ? "12 months" : "since start"}` : "Basket", r ? pct(r.theme) : "—", r ? `${basisTag(r.basis)} ${esc(fmtDate(r.start))} – ${esc(fmtDate(r.end))}` : esc(t.performance.note || "Not valued yet"))}
+    ${stat(r ? `Basket · ${r === R["12m"] ? "12 months" : "since start"}` : "Basket", r ? pct(r.theme) : "—", r ? `${basisTag(r.basis)} ${esc(fmtDate(r.start))} – ${esc(fmtDate(r.end))}` : t.performance.status === "awaiting_entry" ? `${AWAITING}: no return exists yet` : esc(t.performance.note || "Not valued yet"))}
     ${stat(`Against ${esc(b)}`, r ? pts(ex) : "—", r ? `${esc(b)} ${esc(plainPct(r[b]))} over the same days` : "")}
     ${tt ? stat("Co-movement", tt.informative ? esc(TOGETHER[tt.verdict] || tt.verdict) : "Cannot be judged", "Six months, beyond the market, against random baskets") : ""}
     ${tone && tone !== "none" ? stat("Language", esc({ headwind: "Headwind", tailwind: "Tailwind", mixed: "Mixed" }[tone] || tone), "Problem or growth wording against the usual level") : ""}
@@ -491,6 +546,7 @@ function benchText(t, B) {
   const parts = B.map((b) => `${b}${names[b] ? ` (${names[b]})` : ""}`);
   let why = "";
   if (sb.symbol) why = ` ${sb.symbol} is included because ${Math.round(sb.share * 100)}% of the first basket's companies are in ${sb.sector}; this was fixed when that basket was decided, from its composition only.`;
+  else if (sb.decided_at && sb.share >= (S.index.benchmark_rule?.min_share ?? 0.5)) why = ` No sector reference: one sector held ${Math.round(sb.share * 100)}% of the first basket, but no sector benchmark is configured for it, so the comparison is with the broad benchmarks only.`;
   else if (sb.decided_at) why = " No sector reference: no single sector held at least half of the first basket.";
   return `Compared with ${parts.join(", ")}.${why} Benchmarks are capitalisation-weighted; theme baskets are equal-weighted.`;
 }
@@ -541,8 +597,8 @@ async function themePage(id, token) {
   }).join("");
   const retRow = (k, label) => {
     const r = R[k];
-    if (!r) return `<tr><td class="first">${label}</td><td colspan="${1 + 2 * B.length}" class="muted">Not enough history</td></tr>`;
-    return `<tr title="${esc(fmtDate(r.start))} – ${esc(fmtDate(r.end))}"><td class="first">${label} ${basisTag(r.basis)}</td><td class="num" data-k="Basket">${pct(r.theme)}</td>${B.map((b) => `<td class="num" data-k="${esc(b)}">${pct(r[b])}</td>`).join("")}${B.map((b) => `<td class="num" data-k="vs ${esc(b)}">${pts(r["excess_vs_" + b])}</td>`).join("")}</tr>`;
+    if (!r) return `<tr><td class="first">${label}</td><td colspan="${2 + 2 * B.length}" class="muted">${k === "live" ? `${AWAITING} after publication on ${esc(fmtDate(t.published_at))}: no live return exists yet` : "Not enough history"}</td></tr>`;
+    return `<tr><td class="first">${label} ${basisTag(r.basis)}</td><td class="small" data-k="Window">${esc(windowText(r, live?.start))}${k === "live" && p.live_days != null ? ` · ${p.live_days} session${p.live_days === 1 ? "" : "s"}` : ""}</td><td class="num" data-k="Basket">${pct(r.theme)}</td>${B.map((b) => `<td class="num" data-k="${esc(b)}">${pct(r[b])}</td>`).join("")}${B.map((b) => `<td class="num" data-k="vs ${esc(b)}">${pts(r["excess_vs_" + b])}</td>`).join("")}</tr>`;
   };
   const trend = t.market_trend || {};
   const roles = m.evidence_roles || {};
@@ -588,8 +644,9 @@ async function themePage(id, token) {
         <p class="note" id="hind-note"></p>
         <p class="note" id="events-note"></p>
         <p class="note">Index = 100 at the start of the selected range. ${esc(p.price_basis)}.</p>
-        <div class="table-wrap"><table><thead><tr><th>Period</th><th class="num">Basket</th>${B.map((b) => `<th class="num">${esc(b)}</th>`).join("")}${B.map((b) => `<th class="num">vs ${esc(b)}</th>`).join("")}</tr></thead>
-          <tbody>${retRow("3m", "3 months")}${retRow("6m", "6 months")}${retRow("12m", "12 months")}${rec ? retRow("reconstructed", "Simulated period") : ""}${live ? retRow("live", "Live period") : ""}${retRow("full_period", "Whole history")}</tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Period</th><th>Window and basis</th><th class="num">Basket</th>${B.map((b) => `<th class="num">${esc(b)}</th>`).join("")}${B.map((b) => `<th class="num">vs ${esc(b)}</th>`).join("")}</tr></thead>
+          <tbody>${retRow("3m", "3 months")}${retRow("6m", "6 months")}${retRow("12m", "12 months")}${rec ? retRow("reconstructed", "Simulated period") : ""}${retRow("live", "Live period")}${retRow("full_period", "Whole history")}</tbody></table></div>
+        ${basisLine()}
         <details><summary>How to read these returns</summary><div class="body"><ul class="plain notes note">
           <li><b>How the basket works:</b> each company started with an equal share of the money, bought at the first close after the decision. It is not rebalanced, so weights drift with prices. No trading costs, taxes or fees are deducted.</li>
           <li><b>“vs”</b> is the basket's return minus the benchmark's, in percentage points (pts). Prices through ${esc(fmtDate(S.index.data_as_of?.prices))}.</li>
@@ -625,6 +682,7 @@ async function themePage(id, token) {
     <div class="stackv">
     <section class="panel" aria-labelledby="h-cons"><div class="panel-head"><div><h2 id="h-cons">Companies</h2>
       <p class="note">${held.length ? (p.status === "ok" ? `${held.length} held, bought at the close on ${esc(fmtDate(p.current_entry))} (basket version ${p.current_version}). ${p.coverage_latest != null && p.coverage_latest < 1 ? `<b>${share(1 - p.coverage_latest)} of the basket's value is priced at an older close.</b>` : "Every holding has a current price."}` : "Decided, not bought yet.") : "No basket yet."}</p></div></div>
+      ${coverageNote([...new Set([...held.map((c) => c.symbol), ...others])])}
       ${t.pending_version ? `<p class="notice"><span>A new basket has been decided (${esc(t.pending_version.constituents.map(nameOf).join(", "))}) and will be bought at the first close after ${esc(fmtDate(t.pending_version.entry_after))}.</span></p>` : ""}
       ${held.length ? (p.status === "ok" ? `<div class="table-wrap"><table class="dense"><thead><tr><th>Held in the basket</th><th class="num">Weight</th><th class="num">Return</th><th class="num" title="Points contributed to the basket's return since the current basket version was bought, not over the whole history">Contrib.</th></tr></thead>
         <tbody>${p.constituents.map((c) => `<tr title="${esc(c.sector || "")}"><td>${company(c.symbol)}${c.price_status && c.price_status !== "fresh" ? `<span class="sub">${esc(priceText(c))}</span>` : ""}</td>
@@ -825,9 +883,12 @@ function method() {
         <li><b>Simulated vs live.</b> The monitor went live on ${esc(fmtDate(S.index.go_live))}. Index days before a theme's publication (or before a basket version was decided) are a historical simulation of the rule; only later days are observed. Returns are shown separately for each and labelled.</li></ul></section>
     <section class="panel prose"><h2>Benchmarks</h2>
       <p>Every theme is compared with ${esc(S.B.map((b) => `${b}${(S.index.benchmark_labels || {})[b] ? ` (${S.index.benchmark_labels[b]})` : ""}`).join(" and "))}.${Object.keys(S.index.benchmark_rule?.sector_benchmarks || {}).length ? ` A theme also gets one sector reference when at least ${Math.round(S.index.benchmark_rule.min_share * 100)}% of its first basket's companies are in one sector: ${esc(Object.entries(S.index.benchmark_rule.sector_benchmarks).map(([k, v]) => `${k}: ${v}`).join("; "))}. The choice is fixed when the first basket is decided, from its composition only, never from returns.` : ""}</p>
-      <p>Benchmarks are capitalisation-weighted, while theme baskets give each company the same starting amount, so part of any difference reflects company size.</p></section>
+      <p>Benchmarks are capitalisation-weighted, while theme baskets give each company the same starting amount, so part of any difference reflects company size.</p>
+      ${sectorsWithoutReference().length ? `<p id="no-sector-reference"><b>Sectors with no sector benchmark.</b> ${sectorsWithoutReference().map(([k, v]) => `${esc(k)} (${v})${SECTOR_REF_NOTE[k] ? `: ${esc(SECTOR_REF_NOTE[k])}` : ""}`).join("; ")}. A theme whose first basket is mostly from one of these is compared with the broad benchmarks only, which may be a poor yardstick for it. No benchmark is added here without a documented case made before its returns are looked at.</p>` : ""}</section>
     <section class="panel prose" id="forward"><h2>Forward tests</h2><p>Three claims were written down before any outcome existed and are being tested on live data only. Their progress and the rules for reading them are on <a href="#/research">Research and validation</a>.</p></section>
     <section class="panel prose" id="coverage"><h2>Coverage</h2>
+      ${sourceCoverageTable()}
+      <h3>The company list</h3>
       <p><b>${esc(U.name)}</b> (version ${esc(U.version)}): ${esc(U.description)}</p>
       <p>${U.n_companies} companies: ${Object.entries(U.sectors || {}).map(([k, v]) => `${esc(k)} (${v})`).join(", ")}. A theme can span several sectors. “Strongest” always means strongest among these companies.</p>
       <p>Companies added to coverage are shown at once but count in growth comparisons only after 12 months of documents and once they were covered at the comparison date, so new coverage never looks like a theme taking off and never changes past basket returns.${(U.recently_added || []).length ? ` Recently added: ${esc(U.recently_added.join(", "))}.` : ""}</p>
@@ -837,7 +898,7 @@ function method() {
         <dt>Themes processed through</dt><dd>${esc(fmtDate(a.themes))}</dd><dt>This release</dt><dd class="mono">${esc(S.index.release)}</dd>
         ${S.index.completeness?.doc_watermark ? `<dt>Documents last downloaded</dt><dd>${S.index.completeness.doc_watermark.at ? esc(fmtDate(S.index.completeness.doc_watermark.at)) : "no complete download yet"}. A month-end is processed only after a download made at least ${S.index.completeness.settle_days} days after it; this shows a download was made, not that providers had published everything.</dd>` : ""}
         ${(S.index.pending_snapshots || []).map((p) => `<dt>Waiting</dt><dd>${esc(fmtDate(p.t))}: ${esc(p.reason)}.</dd>`).join("")}
-        ${S.index.late_documents ? `<dt>Late documents</dt><dd>${S.index.late_documents.total} eligible for month-ends already processed (${Object.entries(S.index.late_documents.by_snapshot).map(([t, v]) => `${esc(fmtDate(t))}: ${v.documents}`).join(", ")}). Not added to those month-ends; used in later ones.</dd>` : ""}
+        ${S.index.late_documents ? `<dt>Late documents</dt><dd>${lateCount(S.index.late_documents)} downloaded late. ${LATE_NOTE} By month-end: ${Object.entries(S.index.late_documents.by_snapshot).map(([t, v]) => `${esc(fmtDate(t))}: ${v.documents}`).join(", ")}. <span class="mono">themegraph monitor late</span> lists each document and its size.</dd>` : ""}
         ${(S.index.price_gaps || []).length ? `<dt>Prices not up to date</dt><dd>${S.index.price_gaps.map((g) => `<span class="mono">${esc(g.symbol)}</span> ${g.last_price ? `last close ${esc(fmtDate(g.last_price))} (${g.sessions_behind} sessions behind)` : esc(g.reason)}${(g.evidence || []).length ? ` — signs its listing ended: ${g.evidence.map((e) => e.url ? `<a href="${esc(e.url)}" rel="noopener noreferrer" target="_blank">${esc(e.form)} ${esc(fmtDate(e.filed))}</a> (${esc(e.what)})` : `provider lists it as delisted${e.delisted ? ` on ${esc(fmtDate(e.delisted))}` : ""}`).join(", ")}` : g.reading === "unexplained" ? " — nothing found that explains it" : ""}`).join("; ")}. The last update's price stage below says what the provider returned.</dd>` : ""}
         <dt>Generated</dt><dd>${esc(S.index.generated_at)}</dd>
         ${S.index.effective ? `<dt>Configuration</dt><dd>${esc(S.index.effective.title)} (profile ${esc(S.index.effective.profile)}), universe version ${esc(S.index.effective.universe_version)}: ${esc(Object.values(S.index.effective.files).flat().map((x) => `${x.path} ${x.sha256.slice(0, 8)}`).join(", "))}</dd>` : ""}
@@ -923,6 +984,8 @@ function companyPage(sym) {
       <nav class="crumb" aria-label="Breadcrumb"><a href="#/overview">Overview</a> / <a href="#/companies">Companies</a> / <span class="mono">${esc(sym)}</span></nav>
       ${notices()}
       ${pageHead(name, `<span class="mono">${esc(sym)}</span> · ${esc(c.sector || "No sector")}`, periodControl())}
+      ${coverageNote([sym])}
+      ${c.sector && sectorsWithoutReference().some(([k]) => k === c.sector) ? `<p class="note">No sector benchmark is configured for ${esc(c.sector)}${SECTOR_REF_NOTE[c.sector] ? ` (${esc(SECTOR_REF_NOTE[c.sector])})` : ""}. Themes built mostly from this sector are compared with the broad benchmarks only. <a href="#/method#no-sector-reference">Why →</a></p>` : ""}
       <div class="stats">
         ${stat("Themes held in", held.length, "in the theme's basket")}
         ${stat("Discussing only", c.themes.length - held.length, "talks about it; not held")}
@@ -1278,7 +1341,7 @@ function researchPage() {
   const T = S.index.themes, U = S.U, a = S.index.data_as_of || {}, st = S.status || {};
   const valued = T.filter((r) => r.market?.status === "ok");
   const byBasis = (k) => valued.filter((r) => r.basis === k).length;
-  const days = (x, y) => (x && y ? Math.round((Date.parse(String(y).slice(0, 10)) - Date.parse(String(x).slice(0, 10))) / 864e5) : null);
+  const days = daysBetween;
   const liveDays = days(S.index.go_live, a.prices);
   const F = S.index.forward_tests || [];
   const ft = (name) => { const r = F.find((x) => x.test === name); const label = name.replace(/^./, (c) => c.toUpperCase());
@@ -1325,6 +1388,9 @@ function researchPage() {
     <section class="panel"><div class="panel-head"><h2>Known limitations</h2></div>
       <ul class="limits">
         <li><b>Coverage is a chosen list.</b> “Strongest”, “emerging” and every share of text mean among the ${U.n_companies ?? ""} monitored companies, not the market.</li>
+        <li><b>The live record is ${liveDays == null ? "short" : `${liveDays} day${liveDays === 1 ? "" : "s"} old`}.</b> Almost every return shown is simulated or mostly simulated. Nothing this short can show whether themes predict performance. Each forward test is read once, when 20 events have a completed six-month window; ${F.filter((r) => r.result).length} of ${F.length} have been read.</li>
+        ${(S.index.source_coverage?.companies || []).length ? `<li><b>${S.index.source_coverage.companies.length} listed companies lack a kind of document or have a short filing history</b> (${esc(S.index.source_coverage.companies.map((g) => g.symbol).join(", "))}). They are under-represented in themes. <a href="#/method#coverage">Which, and how →</a></li>` : ""}
+        ${sectorsWithoutReference().length ? `<li><b>${sectorsWithoutReference().length} sectors have no sector benchmark</b> (${esc(sectorsWithoutReference().map(([k]) => k).join(", "))}). Themes from them are compared with the broad benchmarks only. <a href="#/method#no-sector-reference">Details →</a></li>` : ""}
         <li><b>Benchmarks are capitalisation-weighted; baskets are equal-weighted and not rebalanced.</b> Part of any difference reflects company size. No trading costs, taxes or fees are deducted.</li>
         <li><b>Status can swing on one month.</b> It compares three-month averages, so an unusually large month changes it when it arrives and again when it leaves the comparison.</li>
         <li><b>Headwind and tailwind come from a phrase list.</b> A shortage can help a supplier and hurt its customer; the measure does not separate them.</li>
@@ -1346,7 +1412,7 @@ function researchPage() {
           <dt>Themes processed through</dt><dd>${esc(fmtDate(a.themes))}</dd>
           <dt>Prices not current</dt><dd>${gaps.length ? `${gaps.length}: ${esc(gaps.slice(0, 10).map((g) => g.symbol).join(", "))}${gaps.length > 10 ? "…" : ""}` : "None"}</dd>
           <dt>Month-ends waiting</dt><dd>${pend.length ? pend.map((p) => `${esc(fmtDate(p.t))}: ${esc(p.reason)}`).join("; ") : "None"}</dd>
-          <dt>Late documents</dt><dd>${S.index.late_documents?.total ?? 0}</dd>
+          <dt>Late documents</dt><dd>${S.index.late_documents ? lateCount(S.index.late_documents) : "not available"}</dd>
           <dt>Last update</dt><dd>${esc(st.checked_at ? fmtDate(st.checked_at) : "—")} · ${st.ok ? "succeeded" : st.ok === false ? "<b>did not complete</b>" : "unknown"}</dd>
           <dt>Release</dt><dd class="mono">${esc(S.index.release)}</dd></dl></section>
     </div>`;
