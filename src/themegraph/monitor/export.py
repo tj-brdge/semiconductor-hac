@@ -453,7 +453,8 @@ def summary_row(doc: dict, bench: str) -> dict:
                    "returns": {k: r.get(k) for k in PERIODS},
                    "sessions": len(perf.get("series", [])),
                    "first_entry": perf.get("first_entry"),
-                   "live_from": perf.get("live_from"), "trend": doc["market_trend"],
+                   "live_from": perf.get("live_from"), "live_days": perf.get("live_days"),
+                   "trend": doc["market_trend"],
                    "coverage_latest": perf.get("coverage_latest"),
                    "n_constituents": len(perf.get("constituents", [])),
                    "trading_together_pct": ((doc.get("trading_together") or {}).get("now")

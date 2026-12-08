@@ -58,7 +58,11 @@ def test_refresh_writes_the_output_scorecard(two_refreshes):
     q = json.loads((two_refreshes["state"] / "quality.json").read_text())
     assert q["inventory"]["published"] >= q["inventory"]["active"] > 0
     assert q["sources"]["listed"] > 0 and q["run"] is not None
-    assert "# Output quality" in (two_refreshes["state"] / "quality.md").read_text()
+    # the same source coverage is published with the release, for the site to show
+    idx = json.loads((_release(two_refreshes["site"]) / "index.json").read_text())
+    assert idx["source_coverage"]["listed"] == q["sources"]["listed"]
+    assert all("live_days" in r["market"] for r in idx["themes"])
+    assert "# Review queue" in (two_refreshes["state"] / "quality.md").read_text()
 
 
 def test_the_review_bundle_holds_no_document_text(two_refreshes, tmp_path):

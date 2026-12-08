@@ -99,3 +99,20 @@ def test_a_revised_copy_is_not_a_missed_document(tmp_path):
     text = markdown(rep)
     assert "1 were truly absent; 1 are revised copies" in text
     assert "Revised copy: held since 2026-08-21 (1,400 words then, +100 now)" in text
+
+
+def test_the_report_describes_and_does_not_attribute():
+    text = markdown(late_report(_docs(), _reg(), 180))
+    assert "append-only" in text and "are not rewritten" in text
+    assert "does not say that a late document caused any later change" in text
+    assert "This section describes; it does not attribute." in text
+    assert "is not shown to be caused by the late documents" in text
+    assert "Where they show up" not in text
+
+
+def test_the_refresh_counts_each_late_document_once_as_well_as_per_month_end():
+    from types import SimpleNamespace
+
+    from themegraph.monitor.refresh import late_documents
+    out = late_documents(SimpleNamespace(data=_reg()), _docs())
+    assert out["total"] == 3 and out["distinct"] == 1      # q1, late for three month-ends
