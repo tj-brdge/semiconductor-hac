@@ -65,3 +65,37 @@ def test_no_download_times_means_nothing_is_claimed():
     assert rep["available"] is False and "no download time" in markdown(rep)
     assert late_report(_docs(), {"snapshots": [], "snapshot_meta": {}, "themes": {}}, 180)[
         "distinct_documents"] == []
+
+
+def test_a_revised_copy_is_not_a_missed_document(tmp_path):
+    """The provider edits a transcript months later: its new text is first seen at
+    the edit, but the earlier text was held, and used, all along."""
+    from themegraph.data.store import Store
+    from themegraph.monitor.late import earlier_versions
+    store = Store(tmp_path)
+    base = {"symbol": "QRVO", "doc_type": "transcript", "period": "2026Q2",
+            "published_at": pd.Timestamp("2026-08-20", tz="UTC"),
+            "first_seen_at": pd.Timestamp("2026-08-21", tz="UTC"),
+            "available_at": pd.Timestamp("2026-08-22", tz="UTC")}
+    store.write("documents_transcripts", pd.DataFrame([
+        {**base, "doc_id": "q1", "text": "w " * 1400}]), "20260821T000000Z")
+    store.write("documents_transcripts", pd.DataFrame([
+        {**base, "doc_id": "q1", "text": "w " * 1500},                 # the revision
+        {**base, "doc_id": "new", "text": "w " * 700}]), "20261125T000000Z")
+    hist = earlier_versions(store, {"q1", "new"})
+    assert [v["words"] for v in hist["q1"]] == [1400, 1500] and len(hist["new"]) == 1
+
+    docs = pd.concat([_docs(), pd.DataFrame([{
+        "symbol": "QRVO", "doc_id": "new", "doc_type": "8-K", "available_at": "2026-08-20",
+        "first_seen_at": "2026-11-25", "text": "w " * 700}])], ignore_index=True)
+    rep = late_report(docs, _reg(), 180, history=hist)
+    kinds = {d["doc_id"]: d["kind"] for d in rep["distinct_documents"]}
+    assert kinds == {"q1": "revised", "new": "new"}
+    q1 = next(d for d in rep["distinct_documents"] if d["doc_id"] == "q1")
+    assert q1["earlier_version"] == {"first_downloaded": "2026-08-21", "words": 1400,
+                                     "versions": 1}
+    aug = next(m for m in rep["month_ends"] if m["t"] == S[0])
+    assert aug["late_documents"] == 2 and aug["new_documents"] == 1
+    text = markdown(rep)
+    assert "1 were truly absent; 1 are revised copies" in text
+    assert "Revised copy: held since 2026-08-21 (1,400 words then, +100 now)" in text

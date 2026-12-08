@@ -150,6 +150,30 @@ class Store:
             return pd.read_parquet(self.root / table / f"{vs[-1]}.parquet").iloc[:0]
         return pd.concat(frames, ignore_index=True)
 
+    def versions(self, table: str, ids: set[str]) -> pd.DataFrame:
+        """Every stored version of the records in `ids` (single-key tables): one row
+        per distinct content, with the time it was first downloaded and its length in
+        words. Tells a genuinely new record from a revised copy of one already held:
+        a revision is `first_seen_at` its own download, but an earlier version of the
+        same record was in the store, and in use, before it."""
+        (key,) = KEYS[table]
+        rows = []
+        for v in self.vintages(table):
+            idx = self._index(table, v)
+            hit = idx.loc[idx[key].isin(ids)]
+            if not len(hit):
+                continue
+            df = pd.read_parquet(self.root / table / f"{v}.parquet", columns=[key, "text"])
+            part = df.iloc[hit["_pos"].to_numpy()]
+            rows.append(pd.DataFrame({
+                key: hit[key].to_numpy(), "_hash": hit["_hash"].to_numpy(),
+                "seen": vintage_time(v),
+                "words": part["text"].fillna("").str.split().str.len().to_numpy()}))
+        if not rows:
+            return pd.DataFrame(columns=[key, "_hash", "seen", "words"])
+        out = pd.concat(rows, ignore_index=True).sort_values("seen")
+        return out.drop_duplicates([key, "_hash"], keep="first").reset_index(drop=True)
+
     def query(self, sql: str) -> pd.DataFrame:
         """Run SQL where each table is exposed as a view over all its vintages."""
         con = duckdb.connect()
