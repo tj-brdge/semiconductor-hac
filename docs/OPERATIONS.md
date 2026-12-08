@@ -260,6 +260,11 @@ without a refresh:
 uv run themegraph monitor quality
 ```
 
+To hand the output to a reviewer, `uv run themegraph monitor bundle` writes the scorecard and
+then packs it into `<state>/review_bundle.zip` with every published theme's title, status and
+monthly measures, the last run's status and the coverage and late-document reports. The
+bundle holds no document text.
+
 ### A company "appears to have stopped trading"
 
 The refresh found that a covered company has had no price for more than the stale limit and
@@ -296,6 +301,7 @@ rows are the earlier research study ([DESIGN.md](DESIGN.md)), not the monitor.
 | `monitor relations` | Read waiting company pairs (`--count`, `--limit N`) | Yes: Claude (`--count`: no) |
 | `monitor late` | Write `<state>/late_documents.md`: how much late-downloaded documents matter | No |
 | `monitor quality` | Write `<state>/quality.md`: counts of weaknesses in the current output | No |
+| `monitor bundle` | Write `<state>/review_bundle.zip`: themes, measures, scorecard and run status, no document text | No |
 | `monitor feed`, `monitor review` | Write `<state>/themes_feed.md`; write `<state>/review.md` (similar themes, families, tone) | No |
 | `monitor forward` | Write `<state>/forward_tests.md`: progress of the three forward tests. `--read NAME` reads one result, once, and is refused before 20 events are complete | No |
 | `monitor rebuild` | Print the rebuild plan; with `--confirm`, rebuild | With `--confirm`: FMP, Voyage, Claude |

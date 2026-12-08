@@ -474,7 +474,7 @@ def cmd_monitor(a):
         print("\n".join(text.splitlines()[:40]))
         print(f"\nwritten to {out}")
         return
-    if a.action == "quality":
+    if a.action in ("quality", "bundle"):
         # The output scorecard: read-only, no download, no model.
         from .config import load_pipeline
         from .monitor import quality as Q
@@ -482,10 +482,16 @@ def cmd_monitor(a):
         as_of = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date.today()
         d = M.load_inputs(a.fixtures, as_of, profile=prof)
         reg = Registry(Path(a.state), id_prefix=prof.id_prefix)
-        sp = Path(a.site) / "status.json"
+        sp = Path(a.site) / "data" / "status.json"
         text = Q.write(Path(a.state), reg, d["docs"], d["universe"].issuers,
                        load_pipeline(prof.pipeline).text.window_days,
                        json.loads(sp.read_text()) if sp.exists() else None)
+        if a.action == "bundle":
+            b = Q.bundle(Path(a.state), Path(a.site), reg.data,
+                         Path(a.out) if a.out else Path(a.state) / "review_bundle.zip")
+            print(f"{b['themes']} published themes, {b['bytes'] / 1e6:.1f} MB, no document "
+                  f"text: {', '.join(b['files'])}\nwritten to {b['path']}")
+            return
         print("\n".join(text.splitlines()[:45]))
         print(f"\nwritten to {Path(a.state) / 'quality.md'}")
         return
@@ -651,7 +657,7 @@ def main(argv=None):
     s = sub.add_parser("monitor", help="theme monitor: refresh the data feed or serve it")
     s.add_argument("action", choices=["refresh", "serve", "compare", "review", "forward", "feed",
                                      "relations", "rebuild", "progress", "titles", "late",
-                                     "quality"])
+                                     "quality", "bundle"])
     s.add_argument("--read", choices=["headwind", "emergence", "tailwind"],
                    help="forward: read this test's result (once; refused until 20 events "
                         "have a completed 126-session window)")

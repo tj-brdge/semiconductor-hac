@@ -20,6 +20,7 @@ Sections, from the registry, the stored documents and the last run's status:
 from __future__ import annotations
 
 import json
+import zipfile
 from itertools import combinations
 from pathlib import Path
 
@@ -284,3 +285,42 @@ def write(state: Path, reg, docs, issuers, window_days: int, status: dict | None
     (state / "quality.json").write_text(json.dumps(q, indent=1, default=str))
     (state / "quality.md").write_text(text)
     return text
+
+
+THEME_KEYS = ("id", "name", "keywords", "status", "status_history", "first_seen", "last_seen",
+              "published", "published_snapshot", "published_at", "route", "merged_into",
+              "lineage", "name_history", "measures")
+LABEL_KEYS = ("title", "summary", "status", "source", "note", "at")
+STATE_FILES = ("quality.md", "quality.json", "late_documents.md", "coverage_report.json")
+
+
+def bundle(state: Path, site: Path, reg: dict, out: Path) -> dict:
+    """One zip to hand to a reviewer: every published theme's identity, title, status
+    and monthly measures, the scorecard, the last run's status and the coverage and
+    late-document reports. It holds no document text: quoted evidence is left out, so
+    it carries counts and names only."""
+    themes = []
+    for th in reg.get("themes", {}).values():
+        if not th.get("published"):
+            continue
+        row = {k: th.get(k) for k in THEME_KEYS}
+        lab = th.get("label") or {}
+        row["label"] = {k: lab.get(k) for k in LABEL_KEYS if k in lab}
+        row["basket_versions"] = [
+            {k: v.get(k) for k in ("version", "entry_after", "constituents", "reason")}
+            for v in th.get("versions", [])]
+        themes.append(row)
+    held = []
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("themes.json", json.dumps(
+            {"snapshots": reg.get("snapshots", []), "go_live": reg.get("go_live"),
+             "themes": themes}, default=str))
+        held.append("themes.json")
+        for folder, names in ((state, STATE_FILES), (site / "data", ("status.json",))):
+            for n in names:
+                if (folder / n).exists():
+                    z.write(folder / n, n)
+                    held.append(n)
+    return {"path": str(out), "themes": len(themes), "files": held,
+            "bytes": out.stat().st_size}
