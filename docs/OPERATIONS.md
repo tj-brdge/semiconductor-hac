@@ -231,6 +231,19 @@ Close other applications and run it again; text already embedded is not paid
 for twice. For a rebuild, see above. The last full build (127 companies) peaked
 near 11 GB; a ten-year build of 154 has not been measured here.
 
+### Do status changes last?
+
+The status changes as soon as the three-month comparison crosses a line, so one unusual month
+can move it twice. `uv run themegraph monitor flips` writes `<state>/status_flips.md`: every
+change between stable, strengthening and cooling since each theme was published, how long it
+held, and whether it reversed within three month-ends. Beside it the report replays a
+**shadow rule** (a change is shown only once the same status has been computed at two
+month-ends running) and says, change by change, whether that rule would have shown it a month
+late or never shown it. The shadow rule is not in use: the report is computed from the
+status history each time, stores nothing and changes no status. Changes are judged by
+whether the status lasted, never by basket returns, and almost all of the record is
+simulated. `monitor bundle` includes it.
+
 ### "Documents downloaded late"
 
 A document was public in an earlier month's window but was downloaded only after that
@@ -310,6 +323,7 @@ rows are the earlier research study ([DESIGN.md](DESIGN.md)), not the monitor.
 | `monitor relations` | Read waiting company pairs (`--count`, `--limit N`) | Yes: Claude (`--count`: no) |
 | `monitor late` | Write `<state>/late_documents.md`: how much late-downloaded documents matter | No |
 | `monitor quality` | Write `<state>/quality.md`: counts of weaknesses in the current output | No |
+| `monitor flips` | Write `<state>/status_flips.md`: every status change, whether it lasted, and what a two-month-end rule would have done | No |
 | `monitor bundle` | Write `<state>/review_bundle.zip`: themes, measures, scorecard and run status, no document text | No |
 | `monitor feed`, `monitor review` | Write `<state>/themes_feed.md`; write `<state>/review.md` (similar themes, families, tone) | No |
 | `monitor forward` | Write `<state>/forward_tests.md`: progress of the three forward tests. `--read NAME` reads one result, once, and is refused before 20 events are complete | No |
