@@ -474,6 +474,14 @@ def cmd_monitor(a):
         print("\n".join(text.splitlines()[:40]))
         print(f"\nwritten to {out}")
         return
+    if a.action == "flips":
+        # Every status change and what a two-month-end rule would have done: read-only.
+        from .monitor import flips as F
+        from .monitor.registry import Registry
+        text = F.write(Path(a.state), Registry(Path(a.state), id_prefix=prof.id_prefix).data)
+        print("\n".join(text.splitlines()[:32]))
+        print(f"\nwritten to {Path(a.state) / 'status_flips.md'}")
+        return
     if a.action in ("quality", "bundle"):
         # The output scorecard: read-only, no download, no model.
         from .config import load_pipeline
@@ -487,6 +495,8 @@ def cmd_monitor(a):
                        load_pipeline(prof.pipeline).text.window_days,
                        json.loads(sp.read_text()) if sp.exists() else None)
         if a.action == "bundle":
+            from .monitor import flips as F
+            F.write(Path(a.state), reg.data)
             b = Q.bundle(Path(a.state), Path(a.site), reg.data,
                          Path(a.out) if a.out else Path(a.state) / "review_bundle.zip")
             print(f"{b['themes']} published themes, {b['bytes'] / 1e6:.1f} MB, no document "
@@ -657,7 +667,7 @@ def main(argv=None):
     s = sub.add_parser("monitor", help="theme monitor: refresh the data feed or serve it")
     s.add_argument("action", choices=["refresh", "serve", "compare", "review", "forward", "feed",
                                      "relations", "rebuild", "progress", "titles", "late",
-                                     "quality", "bundle"])
+                                     "quality", "bundle", "flips"])
     s.add_argument("--read", choices=["headwind", "emergence", "tailwind"],
                    help="forward: read this test's result (once; refused until 20 events "
                         "have a completed 126-session window)")

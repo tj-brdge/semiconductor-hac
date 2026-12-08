@@ -413,7 +413,8 @@ THEME_KEYS = ("id", "name", "keywords", "status", "status_history", "first_seen"
               "published", "published_snapshot", "published_at", "route", "merged_into",
               "lineage", "name_history", "measures")
 LABEL_KEYS = ("title", "summary", "status", "source", "note", "at")
-STATE_FILES = ("quality.md", "quality.json", "late_documents.md", "coverage_report.json")
+STATE_FILES = ("quality.md", "quality.json", "late_documents.md", "coverage_report.json",
+               "status_flips.md", "status_flips.json")
 
 
 def bundle(state: Path, site: Path, reg: dict, out: Path) -> dict:
