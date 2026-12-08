@@ -7,6 +7,12 @@ A rule change must be added here, dated, before it takes effect.
 Each entry ends with a tag: rule change, display only, data input or bug fix. How things work now
 is in `docs/METHOD.md`.
 
+### 2026-12-08 — Themes page shows active themes by default; keyword names are explained
+The Themes page opens on active themes (inactive and merged ones are one click away). A theme
+still shown under its keywords carries a tag saying why: "Title pending" (no title written yet)
+or "Unclear subject" (a title was attempted and the passages had no single clear subject), and
+the page can be filtered by it. Tag: display only.
+
 ### 2026-12-03 — Phone layout
 On screens up to 720 px wide, lists of themes and companies are shown as cards (title, status,
 then labelled figures) instead of wide tables whose numbers were hidden off-screen; the themes

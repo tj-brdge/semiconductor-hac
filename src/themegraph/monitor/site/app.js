@@ -51,6 +51,11 @@ const help = (text) => `<button type="button" class="help" aria-label="${esc(tex
 // How current the evidence behind a status is (missing evidence is not decline).
 const stale = (r) => (r?.observation && !r.observation.current ? r.observation : null);
 const staleTag = (r) => { const o = stale(r); return o ? `<span class="tag ev" title="Too few of its companies had documents for ${o.months_unobserved} month${o.months_unobserved === 1 ? "" : "s"}. The status is carried from ${esc(fmtDate(o.last_observed, true))}; this is missing evidence, not a decline.">No recent evidence</span>` : ""; };
+// A theme shown under its keywords: either its title has not been written yet, or
+// the passages were judged to have no single clear subject (then it is not retried).
+const nameTag = (r) => r.label_source !== "keywords" ? "" : r.label_status === "ambiguous"
+  ? `<span class="tag kw" title="A written title was attempted, but the passages did not point to one clear subject, so the theme keeps its three most distinctive words. It is not asked again.">Unclear subject</span>`
+  : `<span class="tag kw" title="No written title yet: this is the theme's three most distinctive words. A title is written at the next refresh that has an Anthropic API key and credit.">Title pending</span>`;
 const aheadBehind = (x) => x == null ? "" : x > 0 ? "ahead" : x < 0 ? "behind" : "level";
 const BASIS_WORD = { live: "live", reconstructed: "simulated", mixed: "simulated and live" };
 
@@ -162,7 +167,7 @@ const TOGETHER = { together: "Together", less: "Less than usual", usual: "Not un
 const ROUTE = { emergence: "Emergence", established: "Established", newly_covered: "Newly covered" };
 const COLS = {
   theme: { h: "Theme", cls: "t", text: true, sort: (r) => r.title.toLowerCase(),
-    cell: (r) => `<a href="#/theme/${esc(r.id)}">${esc(r.title)}</a>${S.expanded && r.label_source !== "keywords" && r.summary ? `<span class="sub">${esc(firstSentence(r.summary))}</span>` : ""}<span class="sub">${esc((r.sectors || []).join(", "))}${familyOf(r).length ? ` · overlaps ${familyOf(r).length} similar` : ""}</span>` },
+    cell: (r) => `<a href="#/theme/${esc(r.id)}">${esc(r.title)}</a>${S.expanded && r.label_source !== "keywords" && r.summary ? `<span class="sub">${esc(firstSentence(r.summary))}</span>` : ""}<span class="sub">${nameTag(r) ? `${nameTag(r)} ` : ""}${esc((r.sectors || []).join(", "))}${familyOf(r).length ? ` · overlaps ${familyOf(r).length} similar` : ""}</span>` },
   status: { h: "Status", sort: (r) => -STATUS_ORDER[r.status], tip: "Discussion status: the last three months against the three before",
     cell: (r) => `<span class="meta">${chip(r.status)}${staleTag(r)}${toneTag(r)}${r.route === "newly_covered" ? `<span class="tag" title="Visible because coverage expanded; not counted as emerging">Newly covered</span>` : ""}</span>` },
   topic: { h: "Topic", text: true, sort: (r) => (r.group?.name || "").toLowerCase() || null, cell: (r) => r.group ? esc(r.group.name) : `<span class="na">—</span>` },
@@ -303,7 +308,7 @@ function overview() {
         <p class="more">${more(featured, "allFeatured", "more-em")}</p></section>
       <div class="grid g-3">
         <section class="panel"><div class="panel-head"><h2>First published at ${latest ? esc(fmtDate(latest, true)) : "the latest month-end"}</h2><span class="small muted">${fresh.length}</span></div>
-          ${fresh.length ? `<ul class="plain linklist">${fresh.slice(0, 6).map((r) => `<li><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a></li>`).join("")}</ul>${fresh.length > 6 ? `<p class="more"><a href="#/themes?status=active&sort=first">All ${fresh.length} →</a></p>` : ""}` : `<p class="note">No new theme this month.</p>`}</section>
+          ${fresh.length ? `<ul class="plain linklist">${fresh.slice(0, 6).map((r) => `<li><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a>${nameTag(r) ? `<span class="sub">${nameTag(r)}</span>` : ""}</li>`).join("")}</ul>${fresh.length > 6 ? `<p class="more"><a href="#/themes?status=active&sort=first">All ${fresh.length} →</a></p>` : ""}` : `<p class="note">No new theme this month.</p>`}</section>
         <section class="panel"><div class="panel-head"><h2>New participants ${help("Companies that began discussing a theme in the last three months. Shown only when the theme was already found three months ago.")}</h2></div>
           ${joiners.length ? `<ul class="plain linklist">${joiners.slice(0, 6).map((r) => `<li><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a><span class="sub">+${r.emergence.new_issuers_3m.length}: ${esc(r.emergence.new_issuers_3m.slice(0, 3).map(nameOf).join(", "))}${r.emergence.new_issuers_3m.length > 3 ? "…" : ""}</span></li>`).join("")}</ul>` : `<p class="note">No theme gained a company in three months.</p>`}</section>
         ${G.length ? `<section class="panel"><div class="panel-head"><h2>Topics ${help("Active themes close in meaning, grouped for reading. Each theme keeps its own basket.")}</h2><span class="small muted">${G.length}</span></div>
@@ -335,21 +340,22 @@ const LEGACY_SORT = { return: "ret", excess: "ex", growth: "growth", companies: 
 function allThemes(params) {
   const sectors = [...new Set(S.index.themes.flatMap((r) => r.sectors || []))].sort();
   const sort0 = LEGACY_SORT[params.get("sort")] || (COLS[params.get("sort")] ? params.get("sort") : "ret");
-  const q = { q: params.get("q") || "", status: params.get("status") || "", sector: params.get("sector") || "",
+  const q = { q: params.get("q") || "", status: params.get("status") || "active", sector: params.get("sector") || "",
     route: params.get("route") || "", tone: params.get("tone") || "", topic: params.get("topic") || "",
-    evidence: params.get("evidence") || "", sort: sort0, dir: params.get("dir") || (COLS[sort0].text ? "asc" : "desc") };
+    evidence: params.get("evidence") || "", named: params.get("named") || "", sort: sort0, dir: params.get("dir") || (COLS[sort0].text ? "asc" : "desc") };
   const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
   S.expanded = store.get("tm.expanded", "0") === "1";
   $("#main").innerHTML = `
-    ${pageHead("Themes", "Every theme published, including cooling, inactive and merged ones.", periodControl())}
+    ${pageHead("Themes", "Active themes. Inactive and merged ones are kept with their history: change Status to see them.", periodControl())}
     ${notices()}
     <form class="toolbar" role="search" onsubmit="return false">
       <label class="field">Filter<input id="f-q" type="search" placeholder="Theme, company or term" value="${esc(q.q)}"></label>
-      <label class="field">Status<select id="f-status">${opts([["", "Any status"], ["active", "Active (not inactive)"], ...Object.entries(STATUS)], q.status)}</select></label>
+      <label class="field">Status<select id="f-status">${opts([["active", "Active"], ["all", "All, including inactive"], ...Object.entries(STATUS)], q.status)}</select></label>
       <label class="field">Sector<select id="f-sector">${opts([["", "Any sector"], ...sectors.map((x) => [x, x])], q.sector)}</select></label>
       <label class="field">Entered by<select id="f-route">${opts([["", "Any"], ["emergence", "Emergence rule"], ["established", "Established (persistent)"], ["newly_covered", "Newly covered"]], q.route)}</select></label>
       <label class="field">Kind of news<select id="f-tone">${opts([["", "Any"], ["headwind", "Headwind (problems)"], ["tailwind", "Tailwind (growth)"], ["mixed", "Mixed"]], q.tone)}</select></label>
       ${(S.index.theme_groups || []).length ? `<label class="field">Topic<select id="f-topic">${opts([["", "Any topic"], ...S.index.theme_groups.map((g) => [g.id, g.name])], q.topic)}</select></label>` : ""}
+      <label class="field">Title<select id="f-named">${opts([["", "Any"], ["written", "Written title"], ["keywords", "Keyword name only"]], q.named)}</select></label>
       <label class="field">Evidence<select id="f-evidence">${opts([["", "Any"], ["current", "Current"], ["missing", "No recent evidence"]], q.evidence)}</select></label>
       <label class="field only-mobile">Sort by<select id="f-sortm"></select></label>
       <div class="seg" role="group" aria-label="Row detail"><button type="button" id="v-compact" aria-pressed="${!S.expanded}">Compact</button><button type="button" id="v-expanded" aria-pressed="${S.expanded}">With summaries</button></div>
@@ -358,12 +364,13 @@ function allThemes(params) {
     <section class="panel flush" id="list"></section>`;
   let sort = q.sort, dir = q.dir;
   const read = () => ({ q: $("#f-q").value.trim(), status: $("#f-status").value, sector: $("#f-sector").value,
-    route: $("#f-route").value, tone: $("#f-tone").value, topic: $("#f-topic")?.value || "", evidence: $("#f-evidence").value });
+    route: $("#f-route").value, tone: $("#f-tone").value, topic: $("#f-topic")?.value || "", evidence: $("#f-evidence").value, named: $("#f-named").value });
   const draw = (focusSort) => {
     const f = read();
     const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
     const rows = sortRows(S.index.themes.filter((r) => {
-      if (f.status === "active" ? ["inactive", "merged"].includes(r.status) : f.status && r.status !== f.status) return false;
+      if (f.status === "active" ? ["inactive", "merged"].includes(r.status) : f.status !== "all" && r.status !== f.status) return false;
+      if (f.named && (f.named === "keywords") !== (r.label_source === "keywords")) return false;
       if (f.sector && !(r.sectors || []).includes(f.sector)) return false;
       if (f.route && r.route !== f.route) return false;
       if (f.tone && r.tone?.direction !== f.tone) return false;
@@ -372,7 +379,8 @@ function allThemes(params) {
       const hay = [r.title, r.summary, r.name, r.id, ...(r.sectors || []), ...(r.key_constituents || []).flatMap((c) => [c.symbol, nameOf(c.symbol)])].join(" ").toLowerCase();
       return words.every((w) => hay.includes(w));
     }), sort, dir);
-    $("#count").textContent = `${rows.length} of ${S.index.themes.length} themes`;
+    const nActive = S.index.themes.filter((r) => !["inactive", "merged"].includes(r.status)).length;
+    $("#count").innerHTML = f.status === "active" ? `${rows.length} of ${nActive} active themes · <a href="#/themes?status=all">show all ${S.index.themes.length}, including inactive</a>` : `${rows.length} of ${S.index.themes.length} themes`;
     const cols = ["theme", "status", ...((S.index.theme_groups || []).length ? ["topic"] : []), "first", "cos", "growth", "months", "ret", "ex", "spark", "together", "share"];
     $("#list").innerHTML = themeTable(rows, cols, { empty: "No themes match these filters.", sort, dir, sortable: true });
     $("#list").querySelectorAll("[data-sort]").forEach((btn) => btn.addEventListener("click", () => {
@@ -382,10 +390,10 @@ function allThemes(params) {
     }));
     if (focusSort) $(`#list [data-sort="${focusSort}"]`)?.focus();
     $("#f-sortm").innerHTML = cols.filter((k) => COLS[k].sort).map((k) => `<option value="${k}"${k === sort ? " selected" : ""}>${esc(colHead(COLS[k]))}${k === sort ? (dir === "asc" ? " ↑" : " ↓") : ""}</option>`).join("");
-    const p = new URLSearchParams(Object.entries({ ...f, sort: sort === "ret" ? "" : sort, dir: dir === (COLS[sort].text ? "asc" : "desc") ? "" : dir }).filter(([, v]) => v));
+    const p = new URLSearchParams(Object.entries({ ...f, status: f.status === "active" ? "" : f.status, sort: sort === "ret" ? "" : sort, dir: dir === (COLS[sort].text ? "asc" : "desc") ? "" : dir }).filter(([, v]) => v));
     history.replaceState(null, "", `#/themes${p.toString() ? "?" + p : ""}`);
   };
-  ["f-q", "f-status", "f-sector", "f-route", "f-tone", "f-topic", "f-evidence"].forEach((id) => $("#" + id)?.addEventListener(id === "f-q" ? "input" : "change", () => draw()));
+  ["f-q", "f-status", "f-sector", "f-route", "f-tone", "f-topic", "f-evidence", "f-named"].forEach((id) => $("#" + id)?.addEventListener(id === "f-q" ? "input" : "change", () => draw()));
   $("#f-sortm").addEventListener("change", (e) => { const k = e.target.value; sort = k; dir = COLS[k].text ? "asc" : "desc"; draw(); });
   const setView = (v) => { S.expanded = v; store.set("tm.expanded", v ? "1" : "0"); $("#v-compact").setAttribute("aria-pressed", String(!v)); $("#v-expanded").setAttribute("aria-pressed", String(v)); draw(); };
   $("#v-compact").addEventListener("click", () => setView(false));

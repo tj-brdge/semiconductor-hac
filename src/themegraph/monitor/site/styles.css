@@ -537,3 +537,4 @@ kbd { font: 600 .75rem var(--mono); border: 1px solid var(--line-strong); border
   .table-wrap:not(:has(> table.cardable)) th:first-child, .table-wrap:not(:has(> table.cardable)) td:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; max-width: 46vw; white-space: normal; }
   .table-wrap:not(:has(> table.cardable)) th:first-child { background: var(--raise); }
 }
+.tag.kw { border-style: dotted; color: var(--muted); font-weight: 550; }
