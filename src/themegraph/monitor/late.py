@@ -27,9 +27,27 @@ def _ts(v) -> pd.Timestamp:
     return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
 
 
-def late_report(docs: pd.DataFrame, reg: dict, window_days: int, last: int = 12) -> dict:
+def earlier_versions(store, doc_ids: set[str],
+                     tables=("documents_transcripts", "documents_edgar", "documents_ir")) -> dict:
+    """For each document: the versions the store has held, oldest first. A document
+    whose current text was first downloaded late but which had an earlier version is
+    a *revised copy*: the months it seems to have missed were measured with the
+    earlier text, as known then. Only one with no earlier version was truly absent."""
+    out: dict[str, list[dict]] = {}
+    for table in tables:
+        if not store.vintages(table):
+            continue
+        for r in store.versions(table, doc_ids).itertuples():
+            out.setdefault(r.doc_id, []).append({"seen": r.seen, "words": int(r.words)})
+    return {k: sorted(v, key=lambda x: x["seen"]) for k, v in out.items()}
+
+
+def late_report(docs: pd.DataFrame, reg: dict, window_days: int, last: int = 12,
+                history: dict | None = None) -> dict:
     """`docs`: the stored documents (needs `first_seen_at`). `reg`: the registry's
-    data (snapshots, snapshot_meta, themes)."""
+    data (snapshots, snapshot_meta, themes). `history`: `earlier_versions` of the
+    late documents, when a store is at hand; without it revisions cannot be told from
+    new documents and every late document is reported as possibly either."""
     if docs is None or not len(docs) or "first_seen_at" not in docs:
         return {"available": False,
                 "note": "the stored documents carry no download time, so nothing can be said"}
@@ -58,12 +76,25 @@ def late_report(docs: pd.DataFrame, reg: dict, window_days: int, last: int = 12)
                        "share_of_window_text": _share(late["words"].sum(), inwin["words"].sum()),
                        "companies": sorted(by, key=lambda x: -x["words"])})
     distinct = d[d["doc_id"].isin(late_ids)].drop_duplicates("doc_id")
-    documents = [{"doc_id": r.doc_id, "symbol": r.symbol, "doc_type": getattr(r, "doc_type", ""),
-                  "available": str(r.avail.date()), "first_downloaded": str(r.seen.date()),
-                  "words": int(r.words), "month_ends_missed": len(late_ids[r.doc_id])}
-                 for r in distinct.sort_values(["symbol", "avail"]).itertuples()]
+    documents = []
+    for r in distinct.sort_values(["symbol", "avail"]).itertuples():
+        row = {"doc_id": r.doc_id, "symbol": r.symbol, "doc_type": getattr(r, "doc_type", ""),
+               "available": str(r.avail.date()), "first_downloaded": str(r.seen.date()),
+               "words": int(r.words), "month_ends_missed": len(late_ids[r.doc_id]),
+               "kind": "unknown", "earlier_version": None}
+        if history is not None:
+            old = [v for v in history.get(r.doc_id, []) if v["seen"] < r.seen]
+            row["kind"] = "revised" if old else "new"
+            if old:
+                row["earlier_version"] = {"first_downloaded": str(old[0]["seen"].date()),
+                                          "words": old[-1]["words"], "versions": len(old)}
+        documents.append(row)
+    truly = {d["doc_id"] for d in documents if d["kind"] != "revised"}
+    for m in months:
+        m["new_documents"] = sum(1 for i, ss in late_ids.items() if m["t"] in ss and i in truly)
+    distinct = distinct[distinct["doc_id"].isin(truly)]
     return {"available": True, "window_days": window_days, "month_ends": months,
-            "distinct_documents": documents,
+            "distinct_documents": documents, "history_checked": history is not None,
             "total_month_end_counts": int(sum(m["late_documents"] for m in months)),
             "themes": _theme_effects(distinct, reg, snaps)}
 
@@ -132,23 +163,39 @@ def markdown(rep: dict, names: dict[str, str] | None = None) -> str:
            f"- **{len(docs)} distinct documents** from {len({d['symbol'] for d in docs})} "
            f"companies. Counted month by month they add up to {rep['total_month_end_counts']}, "
            "because one document is late for every month-end whose window held it.",
+           (f"- **{sum(d['kind'] == 'new' for d in docs)} were truly absent; "
+            f"{sum(d['kind'] == 'revised' for d in docs)} are revised copies** of documents "
+            "already held. A revised copy was not missed: the earlier months were measured "
+            "with the text as it stood then. The shares below count both; the last column "
+            "of the table counts the truly absent ones."
+            if rep.get("history_checked") else
+            "- Whether each is new or a revised copy of a document already held could not "
+            "be checked here."),
            f"- **Largest share of any month's text: "
            f"{_pct(max((m['share_of_window_text'] or 0) for m in months) if months else None)}.**",
            "", "## By month-end", "",
            "| Month-end | Late documents | Documents in window | Share of documents | "
-           "Share of text | Companies |", "|---|---|---|---|---|---|"]
+           "Share of text | Companies | Truly absent |", "|---|---|---|---|---|---|---|"]
     for m in months:
         cos = "; ".join(f"{who(c['symbol'])} {_pct(c['share_of_own_text'])} of its own text"
                         for c in m["companies"][:4]) or "none"
         out.append(f"| {m['t'][:10]} | {m['late_documents']} | {m['window_documents']} | "
                    f"{_pct(m['share_of_window_documents'])} | {_pct(m['share_of_window_text'])} "
-                   f"| {cos} |")
+                   f"| {cos} | {m.get('new_documents', 'n/a')} |")
     out += ["", "## The documents", "",
-            "| Company | Kind | Public on | First downloaded | Words | Month-ends missed |",
-            "|---|---|---|---|---|---|"]
-    out += [f"| {who(d['symbol'])} | {d['doc_type']} | {d['available']} | "
-            f"{d['first_downloaded']} | {d['words']:,} | {d['month_ends_missed']} |" for d in docs]
+            "| Company | Kind | Public on | This text first downloaded | Words | "
+            "Month-ends | New or revised |", "|---|---|---|---|---|---|---|"]
+    for d in docs:
+        e = d.get("earlier_version")
+        what = {"new": "**New**: no earlier version was held",
+                "unknown": "not checked"}.get(d["kind"]) or (
+            f"Revised copy: held since {e['first_downloaded']} "
+            f"({e['words']:,} words then, {d['words'] - e['words']:+,} now)")
+        out.append(f"| {who(d['symbol'])} | {d['doc_type']} | {d['available']} | "
+                   f"{d['first_downloaded']} | {d['words']:,} | {d['month_ends_missed']} | "
+                   f"{what} |")
     out += ["", "## Where they show up", "",
+            "Only companies with truly absent documents are listed. "
             "For each company: the first month-end processed after its late documents arrived, "
             "and the themes where its passage count rose on the month before. Part of each rise "
             "is download timing, not new discussion. Other documents the company published "

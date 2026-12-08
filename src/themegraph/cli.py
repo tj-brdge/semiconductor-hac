@@ -461,7 +461,13 @@ def cmd_monitor(a):
         as_of = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date.today()
         d = M.load_inputs(a.fixtures, as_of, profile=prof)
         reg = Registry(Path(a.state), id_prefix=prof.id_prefix)
-        rep = L.late_report(d["docs"], reg.data, load_pipeline(prof.pipeline).text.window_days)
+        days = load_pipeline(prof.pipeline).text.window_days
+        history = None
+        if not a.fixtures:   # tell revised copies from documents that were truly absent
+            first = L.late_report(d["docs"], reg.data, days)
+            ids = {x["doc_id"] for x in first.get("distinct_documents", [])}
+            history = L.earlier_versions(_store(), ids) if ids else {}
+        rep = L.late_report(d["docs"], reg.data, days, history=history)
         text = L.markdown(rep, {i.symbol: i.name for i in d["universe"].issuers if i.name})
         out = Path(a.out) if a.out else Path(a.state) / "late_documents.md"
         out.write_text(text)
