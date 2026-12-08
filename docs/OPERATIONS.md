@@ -246,6 +246,25 @@ It reads only what is stored (no download, no model) and writes
 each company's own text, and the themes where the company's passage count rose once they
 arrived. Read the last part as an upper bound: that month's other new documents count too.
 
+### Is the output good enough to build on?
+
+Every refresh writes `<state>/quality.md` (and `quality.json`): counts of the weaknesses a
+reader would want to know about. Active themes still under keywords, themes carried by one
+company, statuses that changed and changed back, pairs that share most of their keywords,
+themes found almost only in filings, themes whose latest month could not be observed,
+companies missing a source, and what failed in the last run. It is a list of things to
+read, not a grade: there is no score, and nothing in it feeds the monitor. To write it
+without a refresh:
+
+```
+uv run themegraph monitor quality
+```
+
+To hand the output to a reviewer, `uv run themegraph monitor bundle` writes the scorecard and
+then packs it into `<state>/review_bundle.zip` with every published theme's title, status and
+monthly measures, the last run's status and the coverage and late-document reports. The
+bundle holds no document text.
+
 ### A company "appears to have stopped trading"
 
 The refresh found that a covered company has had no price for more than the stale limit and
@@ -281,6 +300,8 @@ rows are the earlier research study ([DESIGN.md](DESIGN.md)), not the monitor.
 | `monitor titles` | Write waiting titles (`--count`, `--limit N`) | Yes: Claude (`--count`: no) |
 | `monitor relations` | Read waiting company pairs (`--count`, `--limit N`) | Yes: Claude (`--count`: no) |
 | `monitor late` | Write `<state>/late_documents.md`: how much late-downloaded documents matter | No |
+| `monitor quality` | Write `<state>/quality.md`: counts of weaknesses in the current output | No |
+| `monitor bundle` | Write `<state>/review_bundle.zip`: themes, measures, scorecard and run status, no document text | No |
 | `monitor feed`, `monitor review` | Write `<state>/themes_feed.md`; write `<state>/review.md` (similar themes, families, tone) | No |
 | `monitor forward` | Write `<state>/forward_tests.md`: progress of the three forward tests. `--read NAME` reads one result, once, and is refused before 20 events are complete | No |
 | `monitor rebuild` | Print the rebuild plan; with `--confirm`, rebuild | With `--confirm`: FMP, Voyage, Claude |

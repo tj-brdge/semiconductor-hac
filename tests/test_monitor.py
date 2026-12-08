@@ -51,6 +51,34 @@ def test_refresh_produces_inventory_with_both_routes(two_refreshes):
         assert (r["site"] / asset).exists()
 
 
+def test_refresh_writes_the_output_scorecard(two_refreshes):
+    """monitor/quality.py runs at every refresh and never fails one."""
+    import json
+    assert "quality" not in two_refreshes["s2"].get("warnings", {})
+    q = json.loads((two_refreshes["state"] / "quality.json").read_text())
+    assert q["inventory"]["published"] >= q["inventory"]["active"] > 0
+    assert q["sources"]["listed"] > 0 and q["run"] is not None
+    assert "# Output quality" in (two_refreshes["state"] / "quality.md").read_text()
+
+
+def test_the_review_bundle_holds_no_document_text(two_refreshes, tmp_path):
+    import json
+    import zipfile
+
+    from themegraph.monitor.quality import bundle
+    reg = two_refreshes["reg2"]
+    reg = getattr(reg, "data", reg)
+    b = bundle(two_refreshes["state"], two_refreshes["site"], reg, tmp_path / "b.zip")
+    assert {"themes.json", "quality.md", "status.json"} <= set(b["files"])
+    with zipfile.ZipFile(b["path"]) as z:
+        raw = z.read("themes.json").decode()
+    themes = json.loads(raw)["themes"]
+    assert themes and all(t["published"] and t["measures"] for t in themes)
+    quotes = [e["text"] for th in reg["themes"].values()
+              for e in th["evidence"]["latest"] if e.get("text")]
+    assert quotes and not any(q[:60] in raw for q in quotes)
+
+
 def test_second_refresh_extends_history_without_duplicates(two_refreshes):
     r1, r2 = two_refreshes["reg1"]["themes"], two_refreshes["reg2"]["themes"]
     pub1 = {k for k, t in r1.items() if t["published"]}

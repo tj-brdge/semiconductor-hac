@@ -414,6 +414,12 @@ def refresh(state_dir: Path, site_dir: Path, *, fixtures: bool = False,
                          "usage": usage.snapshot()}
     if "docs" in ctxd and "prices" in ctxd:
         _coverage_report(state_dir, ctxd, now)
+    if "docs" in ctxd and "universe" in ctxd:
+        def _quality():   # the output scorecard (monitor/quality.py); never blocks a run
+            from . import quality as Q
+            Q.write(state_dir, reg, ctxd["docs"], ctxd["universe"].issuers,
+                    ctxd["cfg"].text.window_days, status)
+        run_optional("quality", _quality, warnings)
     write_status(site_dir, status)
     return status
 
