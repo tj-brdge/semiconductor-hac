@@ -120,7 +120,9 @@ def test_valuation_still_carries_the_last_close(book):
     got = pd.DataFrame(perf["series"])
     assert list(got["date"]) == [str(d.date()) for d in days]
     assert list(got["theme"]) == [round(float(v), 4) for v in 100.0 * value]
-    assert perf["returns"]["full_period"]["theme"] == float(value.iloc[-1] / value.iloc[0] - 1)
+    # Derived independently here, so equal to the last bit only by luck of the machine.
+    assert perf["returns"]["full_period"]["theme"] == pytest.approx(
+        float(value.iloc[-1] / value.iloc[0] - 1), rel=1e-12, abs=1e-12)
     c = {x["symbol"]: x for x in perf["constituents"]}
     kept = float(px["GONE"].dropna().iloc[-1] / g.iloc[0])
     assert c["GONE"]["return_since_entry"] == round(kept - 1, 6)
@@ -130,7 +132,8 @@ def test_valuation_still_carries_the_last_close(book):
     assert perf["coverage_latest"] == round(c["A"]["weight_now"], 4)
     # The trailing 3-month index return is flat for GONE's half, as valuation says...
     k = 63
-    assert perf["returns"]["3m"]["theme"] == float(value.iloc[-1] / value.iloc[-1 - k] - 1)
+    assert perf["returns"]["3m"]["theme"] == pytest.approx(
+        float(value.iloc[-1] / value.iloc[-1 - k] - 1), rel=1e-12, abs=1e-12)
     # ...while the statistic beside it no longer calls that a return.
     assert perf["participation_3m"]["eligible"] == 1
 
