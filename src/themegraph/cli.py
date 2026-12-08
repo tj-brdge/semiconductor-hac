@@ -453,6 +453,21 @@ def cmd_monitor(a):
             print(f"failed {k}: {v}")
         print("Run `themegraph monitor refresh --no-ingest` to publish them.")
         return
+    if a.action == "late":
+        # How much late-downloaded documents matter: read-only, no download, no model.
+        from .config import load_pipeline
+        from .monitor import late as L
+        from .monitor.registry import Registry
+        as_of = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date.today()
+        d = M.load_inputs(a.fixtures, as_of, profile=prof)
+        reg = Registry(Path(a.state), id_prefix=prof.id_prefix)
+        rep = L.late_report(d["docs"], reg.data, load_pipeline(prof.pipeline).text.window_days)
+        text = L.markdown(rep, {i.symbol: i.name for i in d["universe"].issuers if i.name})
+        out = Path(a.out) if a.out else Path(a.state) / "late_documents.md"
+        out.write_text(text)
+        print("\n".join(text.splitlines()[:40]))
+        print(f"\nwritten to {out}")
+        return
     if a.action == "feed":
         from .monitor.config import load_monitor
         from .monitor.feed import feed
@@ -614,7 +629,7 @@ def main(argv=None):
     s.set_defaults(fn=cmd_review)
     s = sub.add_parser("monitor", help="theme monitor: refresh the data feed or serve it")
     s.add_argument("action", choices=["refresh", "serve", "compare", "review", "forward", "feed",
-                                     "relations", "rebuild", "progress", "titles"])
+                                     "relations", "rebuild", "progress", "titles", "late"])
     s.add_argument("--read", choices=["headwind", "emergence", "tailwind"],
                    help="forward: read this test's result (once; refused until 20 events "
                         "have a completed 126-session window)")

@@ -231,6 +231,21 @@ Close other applications and run it again; text already embedded is not paid
 for twice. For a rebuild, see above. The last full build (127 companies) peaked
 near 11 GB; a ten-year build of 154 has not been measured here.
 
+### "Documents arrived late"
+
+A document was public in an earlier month's window but was downloaded only after that
+month-end had been processed. Processed months are never rebuilt, so they were measured
+without it; it counts from the next month-end on. To see how much that matters:
+
+```
+uv run themegraph monitor late
+```
+
+It reads only what is stored (no download, no model) and writes
+`<state>/late_documents.md`: the distinct documents, their share of each month's text and of
+each company's own text, and the themes where the company's passage count rose once they
+arrived. Read the last part as an upper bound: that month's other new documents count too.
+
 ### A company "appears to have stopped trading"
 
 The refresh found that a covered company has had no price for more than the stale limit and
@@ -265,6 +280,7 @@ rows are the earlier research study ([DESIGN.md](DESIGN.md)), not the monitor.
 | `monitor progress` | Where a running refresh or rebuild is, and its memory | No |
 | `monitor titles` | Write waiting titles (`--count`, `--limit N`) | Yes: Claude (`--count`: no) |
 | `monitor relations` | Read waiting company pairs (`--count`, `--limit N`) | Yes: Claude (`--count`: no) |
+| `monitor late` | Write `<state>/late_documents.md`: how much late-downloaded documents matter | No |
 | `monitor feed`, `monitor review` | Write `<state>/themes_feed.md`; write `<state>/review.md` (similar themes, families, tone) | No |
 | `monitor forward` | Write `<state>/forward_tests.md`: progress of the three forward tests. `--read NAME` reads one result, once, and is refused before 20 events are complete | No |
 | `monitor rebuild` | Print the rebuild plan; with `--confirm`, rebuild | With `--confirm`: FMP, Voyage, Claude |
