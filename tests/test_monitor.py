@@ -51,6 +51,16 @@ def test_refresh_produces_inventory_with_both_routes(two_refreshes):
         assert (r["site"] / asset).exists()
 
 
+def test_refresh_writes_the_output_scorecard(two_refreshes):
+    """monitor/quality.py runs at every refresh and never fails one."""
+    import json
+    assert "quality" not in two_refreshes["s2"].get("warnings", {})
+    q = json.loads((two_refreshes["state"] / "quality.json").read_text())
+    assert q["inventory"]["published"] >= q["inventory"]["active"] > 0
+    assert q["sources"]["listed"] > 0 and q["run"] is not None
+    assert "# Output quality" in (two_refreshes["state"] / "quality.md").read_text()
+
+
 def test_second_refresh_extends_history_without_duplicates(two_refreshes):
     r1, r2 = two_refreshes["reg1"]["themes"], two_refreshes["reg2"]["themes"]
     pub1 = {k for k, t in r1.items() if t["published"]}

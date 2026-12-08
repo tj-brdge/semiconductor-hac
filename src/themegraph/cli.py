@@ -474,6 +474,21 @@ def cmd_monitor(a):
         print("\n".join(text.splitlines()[:40]))
         print(f"\nwritten to {out}")
         return
+    if a.action == "quality":
+        # The output scorecard: read-only, no download, no model.
+        from .config import load_pipeline
+        from .monitor import quality as Q
+        from .monitor.registry import Registry
+        as_of = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date.today()
+        d = M.load_inputs(a.fixtures, as_of, profile=prof)
+        reg = Registry(Path(a.state), id_prefix=prof.id_prefix)
+        sp = Path(a.site) / "status.json"
+        text = Q.write(Path(a.state), reg, d["docs"], d["universe"].issuers,
+                       load_pipeline(prof.pipeline).text.window_days,
+                       json.loads(sp.read_text()) if sp.exists() else None)
+        print("\n".join(text.splitlines()[:45]))
+        print(f"\nwritten to {Path(a.state) / 'quality.md'}")
+        return
     if a.action == "feed":
         from .monitor.config import load_monitor
         from .monitor.feed import feed
@@ -635,7 +650,8 @@ def main(argv=None):
     s.set_defaults(fn=cmd_review)
     s = sub.add_parser("monitor", help="theme monitor: refresh the data feed or serve it")
     s.add_argument("action", choices=["refresh", "serve", "compare", "review", "forward", "feed",
-                                     "relations", "rebuild", "progress", "titles", "late"])
+                                     "relations", "rebuild", "progress", "titles", "late",
+                                     "quality"])
     s.add_argument("--read", choices=["headwind", "emergence", "tailwind"],
                    help="forward: read this test's result (once; refused until 20 events "
                         "have a completed 126-session window)")
