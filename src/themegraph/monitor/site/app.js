@@ -42,12 +42,19 @@ const basisTag = (b) => b ? `<span class="tag ${BASIS[b][1]}" title="${b === "li
 const months = (sessions) => Math.max(0, Math.floor((sessions || 0) / 21));
 const daysBetween = (x, y) => (x && y ? Math.round((Date.parse(String(y).slice(0, 10)) - Date.parse(String(x).slice(0, 10))) / 864e5) : null);
 // How old the live record is: calendar days of observed prices since the monitor went live.
-const liveAge = () => daysBetween(S.index?.go_live, S.index?.data_as_of?.prices);
+// Days of observed prices since the live record began; null when unknown or when the
+// prices end before it (never a negative count).
+const liveAgeOf = (goLive, prices) => { const n = daysBetween(goLive, prices); return n == null || n < 0 ? null : n; };
+const liveAge = () => liveAgeOf(S.index?.go_live, S.index?.data_as_of?.prices);
 // One document is late for every month-end whose window held it, so the month-end
 // counts add up to more than the number of documents. Say both when both are known.
 const lateCount = (l) => l.distinct ? `${l.distinct} document${l.distinct === 1 ? "" : "s"} (${l.total} month-end counts)` : `${l.total} month-end counts of documents`;
 const LATE_NOTE = "They were public in the window of month-ends already processed, which were measured without them. Processed month-ends are append-only and are not rewritten; a late document counts only in later month-ends whose window still reaches it. This describes what was missing. It does not show that any later change in a theme was caused by these documents.";
 const AWAITING = "Awaiting first session";
+// Which code built the release: lets a reader see whether the site is behind the code.
+const codeText = (c) => (c?.git_commit ? `<span class="mono">${esc(String(c.git_commit).slice(0, 7))}</span>${c.git_dirty ? " with uncommitted changes" : ""}` : "not recorded");
+// What the quoted passages are. A statement of fact about sources, not of rights.
+const SOURCES_NOTE = "Earnings-call transcripts are supplied by a commercial data provider. Filings are taken from the SEC's EDGAR system, and a few documents from companies' own investor sites. The passages quoted on theme and company pages are excerpts of up to 500 characters from those documents, shown so a title or summary can be checked against what was said. This site is a private beta; the excerpts are not for onward distribution.";
 // Source coverage (index.source_coverage, from monitor/quality.py): which listed
 // companies lack a kind of document in the current window. A fact about what was
 // downloaded; shown wherever the affected company or theme is read.
@@ -597,7 +604,7 @@ async function themePage(id, token) {
   }).join("");
   const retRow = (k, label) => {
     const r = R[k];
-    if (!r) return `<tr><td class="first">${label}</td><td colspan="${2 + 2 * B.length}" class="muted">${k === "live" ? `${AWAITING} after publication on ${esc(fmtDate(t.published_at))}: no live return exists yet` : "Not enough history"}</td></tr>`;
+    if (!r) return `<tr><td class="first">${label}</td><td colspan="${2 + 2 * B.length}" class="muted"><span class="fit">${k === "live" ? `${AWAITING} after publication on ${esc(fmtDate(t.published_at))}: no live return exists yet` : "Not enough history"}</span></td></tr>`;
     return `<tr><td class="first">${label} ${basisTag(r.basis)}</td><td class="small" data-k="Window">${esc(windowText(r, live?.start))}${k === "live" && p.live_days != null ? ` · ${p.live_days} session${p.live_days === 1 ? "" : "s"}` : ""}</td><td class="num" data-k="Basket">${pct(r.theme)}</td>${B.map((b) => `<td class="num" data-k="${esc(b)}">${pct(r[b])}</td>`).join("")}${B.map((b) => `<td class="num" data-k="vs ${esc(b)}">${pts(r["excess_vs_" + b])}</td>`).join("")}</tr>`;
   };
   const trend = t.market_trend || {};
@@ -888,6 +895,8 @@ function method() {
     <section class="panel prose" id="forward"><h2>Forward tests</h2><p>Three claims were written down before any outcome existed and are being tested on live data only. Their progress and the rules for reading them are on <a href="#/research">Research and validation</a>.</p></section>
     <section class="panel prose" id="coverage"><h2>Coverage</h2>
       ${sourceCoverageTable()}
+      <h3 id="sources">Where the text comes from</h3>
+      <p>${SOURCES_NOTE}</p>
       <h3>The company list</h3>
       <p><b>${esc(U.name)}</b> (version ${esc(U.version)}): ${esc(U.description)}</p>
       <p>${U.n_companies} companies: ${Object.entries(U.sectors || {}).map(([k, v]) => `${esc(k)} (${v})`).join(", ")}. A theme can span several sectors. “Strongest” always means strongest among these companies.</p>
@@ -895,7 +904,7 @@ function method() {
       ${(U.changes || []).length ? `<ul>${U.changes.map((c) => `<li>${esc(fmtDate(c.date))}, version ${esc(c.version)}: ${esc(c.note || "")}${c.added?.length ? ` Added ${esc(c.added.join(", "))}.` : ""}${c.removed?.length ? ` Removed ${esc(c.removed.join(", "))}.` : ""}</li>`).join("")}</ul>` : ""}</section>
     <section class="panel" id="freshness"><h2>Freshness and the last update</h2>
       <dl class="dl"><dt>Prices through</dt><dd>${esc(fmtDate(a.prices))}</dd><dt>Calls and filings through</dt><dd>${esc(fmtDate(a.documents))}</dd>
-        <dt>Themes processed through</dt><dd>${esc(fmtDate(a.themes))}</dd><dt>This release</dt><dd class="mono">${esc(S.index.release)}</dd>
+        <dt>Themes processed through</dt><dd>${esc(fmtDate(a.themes))}</dd><dt>This release</dt><dd class="mono">${esc(S.index.release)}</dd><dt>Built by code</dt><dd>${codeText(S.index.code)}</dd>
         ${S.index.completeness?.doc_watermark ? `<dt>Documents last downloaded</dt><dd>${S.index.completeness.doc_watermark.at ? esc(fmtDate(S.index.completeness.doc_watermark.at)) : "no complete download yet"}. A month-end is processed only after a download made at least ${S.index.completeness.settle_days} days after it; this shows a download was made, not that providers had published everything.</dd>` : ""}
         ${(S.index.pending_snapshots || []).map((p) => `<dt>Waiting</dt><dd>${esc(fmtDate(p.t))}: ${esc(p.reason)}.</dd>`).join("")}
         ${S.index.late_documents ? `<dt>Late documents</dt><dd>${lateCount(S.index.late_documents)} downloaded late. ${LATE_NOTE} By month-end: ${Object.entries(S.index.late_documents.by_snapshot).map(([t, v]) => `${esc(fmtDate(t))}: ${v.documents}`).join(", ")}. <span class="mono">themegraph monitor late</span> lists each document and its size.</dd>` : ""}

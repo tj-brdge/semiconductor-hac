@@ -349,7 +349,7 @@ def cmd_monitor(a):
                        # prevents one; otherwise it happens when it is due.
                        ingest_documents=True if a.documents else
                        False if (a.prices_only or a.no_ingest) else None,
-                       profile=prof)
+                       profile=prof, claude=not a.no_claude)
         print(json.dumps({k: st.get(k) for k in ("ok", "errors", "skipped", "warnings",
                                                  "published_release", "data_as_of",
                                                  "stale", "metrics")}, indent=1,
@@ -687,6 +687,9 @@ def main(argv=None):
                    help="synthetic labelled fixture data instead of the store")
     s.add_argument("--no-ingest", action="store_true",
                    help="download nothing; recompute from what is stored")
+    s.add_argument("--no-claude", action="store_true",
+                   help="refresh: make no Claude calls; stored titles and readings are "
+                        "kept and anything waiting for one stays waiting")
     s.add_argument("--documents", action="store_true",
                    help="download transcripts and filings now (otherwise they are "
                         "downloaded when the last download is a week old or a month-end "

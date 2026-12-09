@@ -111,6 +111,18 @@ def test_refresh_labels_themes_and_a_writer_failure_never_blocks_a_release(tmp_p
     assert all(t["label"]["source"] == "claude" for t in pub)
 
 
+def test_a_refresh_told_not_to_call_claude_makes_no_calls_and_still_publishes(tmp_path):
+    def never(prompt):
+        raise AssertionError("Claude was called")
+    st = M.refresh(tmp_path / "state", tmp_path / "site", fixtures=True,
+                   as_of=pd.Timestamp("2021-06-30").date(), log=lambda *a: None,
+                   namer=never, claude=False)
+    assert st["ok"] and "labels" not in st["warnings"]
+    reg = json.loads((tmp_path / "state" / "registry.json").read_text())
+    assert all(t["label"]["source"] == "keywords"
+               for t in reg["themes"].values() if t["published"])
+
+
 def test_labels_written_under_an_older_prompt_are_rewritten_once():
     from themegraph.monitor import naming
     th = {"name": "a · b · c", "label": {"source": "claude", "status": "ok",

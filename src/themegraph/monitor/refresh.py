@@ -245,10 +245,13 @@ def refresh(state_dir: Path, site_dir: Path, *, fixtures: bool = False,
             as_of: dt.date | None = None, ingest_prices: bool = True,
             ingest_documents: bool | None = False, now: str | None = None, log=print,
             inputs_hook=None, namer=None, profile: Profile | None = None,
-            fork_state: Path | None = None, full_prices: bool = False) -> dict:
+            fork_state: Path | None = None, full_prices: bool = False,
+            claude: bool = True) -> dict:
     """One refresh of `profile` (default: the semiconductor pilot). `fork_state`:
     where the registry to fork from lives, when the profile forks and has no
-    registry yet (default: the source profile's state directory)."""
+    registry yet (default: the source profile's state directory). `claude=False`
+    makes no Claude calls: stored titles, group names and readings are kept and
+    anything still waiting stays waiting."""
     profile = profile or load_profile(DEFAULT)
     as_of = as_of or dt.date.today()
     now = now or (f"{as_of}T23:59:59+00:00" if fixtures else
@@ -343,7 +346,7 @@ def refresh(state_dir: Path, site_dir: Path, *, fixtures: bool = False,
             warnings["history"] = note
     themes_ok = gate("themes", lambda: _themes(reg, ctxd, as_of, now, mcfg, state_dir, log))
     if themes_ok:  # optional: a failure keeps earlier or automatic labels
-        warnings.update(_labels(reg, ctxd, mcfg, now, namer, log))
+        warnings.update(_labels(reg, ctxd, mcfg, now, namer, log, claude=claude))
     book_box: dict = {}
     valued = gate("valuation", lambda: _value(reg, ctxd, mcfg, book_box))
     if valued and "universe" in ctxd:
@@ -364,7 +367,11 @@ def refresh(state_dir: Path, site_dir: Path, *, fixtures: bool = False,
     if valued:
         def _export():
             nonlocal release
+            from ..provenance import code_version
             meta = {"generated_at": now, "fixture": ctxd["fixture"],
+                    # which code built this release and its site files, so a site can
+                    # be checked against the repository (`git rev-parse HEAD`)
+                    "code": code_version(),
                     "data_as_of": _as_of(ctxd, reg, book_box["book"]),
                     "evaluation_note": EVALUATION_NOTE,
                     "universe": coverage(ctxd, mcfg).summary(now),
@@ -593,12 +600,16 @@ def late_documents(reg: Registry, docs: pd.DataFrame) -> dict | None:
                     "month-ends while inside the 180-day window"} if by else None
 
 
-def _labels(reg: Registry, d: dict, mcfg: MonitorConfig, now: str, namer, log) -> dict:
+def _labels(reg: Registry, d: dict, mcfg: MonitorConfig, now: str, namer, log,
+            claude: bool = True) -> dict:
     """Write readable labels (monitor/naming.py). Never blocks a release: problems
     are returned as warnings and shown in status.json."""
     from . import naming
     out = {}
-    if namer is None and not d.get("fixture") and mcfg.labels.writer != "keywords":
+    if not claude:
+        namer = None
+        log("labels: Claude not called (--no-claude); stored titles are kept")
+    elif namer is None and not d.get("fixture") and mcfg.labels.writer != "keywords":
         try:
             namer = naming.ClaudeNamer(mcfg.labels.model)
         except Exception as e:  # noqa: BLE001 - no SDK or no credentials

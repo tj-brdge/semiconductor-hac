@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Themegraph</title>
-<meta name="description" content="Investment themes in company earnings calls and filings, with the companies involved, the evidence, and how their shares have traded.">
+<title>Themegraph (beta)</title>
+<meta name="description" content="A research tool in beta: the subjects companies discuss in earnings calls and filings, the companies involved, the evidence, and how their shares have traded. Not investment advice.">
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="app.js"></script>
 </head>
@@ -13,7 +13,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <div class="app">
   <aside class="side" id="side" aria-label="Sections">
-    <a class="brand" href="#/"><span class="brand-mark" aria-hidden="true"></span><span>Themegraph</span></a>
+    <a class="brand" href="#/"><span class="brand-mark" aria-hidden="true"></span><span>Themegraph</span><span class="badge beta" title="Shared with a small group for feedback. Figures, titles and labels may change or be wrong.">Beta</span></a>
     <nav class="nav" aria-label="Main">
       <a href="#/" data-nav="start"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.7 5.4l4 2.6-4 2.6z"/></svg>Start here</a>
       <a href="#/overview" data-nav="overview"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h5v6H2zM9 2h5v3H9zM9 7h5v7H9zM2 10h5v4H2z"/></svg>Overview</a>
@@ -45,7 +45,7 @@
       </div>
     </header>
     <main id="main" tabindex="-1" aria-busy="true"><p class="muted pad">Loading the latest release…</p></main>
-    <footer class="site-footer"><p>Research tool, not investment advice. Simulated history shows what a rule would have done; it is not a track record. Nothing here has been shown to predict returns. <span id="release" class="mono"></span></p></footer>
+    <footer class="site-footer"><p><b>Beta, shared for feedback.</b> Research tool, not investment advice. Simulated history shows what a rule would have done; it is not a track record. Nothing here has been shown to predict returns. <span id="release" class="mono"></span></p></footer>
   </div>
 </div>
 <noscript><p style="padding:16px">This application needs JavaScript to read its data files.</p></noscript>

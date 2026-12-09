@@ -60,6 +60,26 @@ def shadow_series(raw: list[tuple[str, str]]) -> list[tuple[str, str]]:
     return out
 
 
+GROUPS = (
+    ("heavy_at_change", "Theme found; filing-heavy at the change"),
+    ("not_heavy_at_change", "Theme found; not filing-heavy at the change"),
+    ("heavy_when_last_found", "Theme not found; filing-heavy when last found"),
+    ("not_heavy_when_last_found", "Theme not found; not filing-heavy when last found"),
+    ("unknown", "No evidence mix recorded"),
+)
+
+
+def _group(found: bool, at: float | None, last_found: float | None) -> str:
+    """Which filing group a change belongs to. A mix carried from an earlier month
+    is its own group and never counted as the mix at the change."""
+    if found and at is not None:
+        return "heavy_at_change" if at >= FILING_SHARE else "not_heavy_at_change"
+    if not found and last_found is not None:
+        return ("heavy_when_last_found" if last_found >= FILING_SHARE
+                else "not_heavy_when_last_found")
+    return "unknown"
+
+
 def ledger(reg: dict) -> dict:
     snaps = reg.get("snapshots", [])
     pos = {s: i for i, s in enumerate(snaps)}
@@ -89,14 +109,22 @@ def ledger(reg: dict) -> dict:
             months = (runs[k + 1][0] if ended else len(raw)) - i
             nxt = runs[k + 1][1] if ended else None
             # A status can change at a month-end where the theme was not found at all
-            # (its share is then zero, which is what pulls the comparison down). There
-            # is no evidence mix for such a month, so the mix is taken from the last
-            # month-end at or before the change where the theme was found.
+            # (its share is then zero, which is what pulls the comparison down). Such
+            # a month has no passages and so no evidence mix: the filing share at the
+            # change is unknown, and stays unknown. The mix of the last month-end at
+            # or before the change where the theme was found is recorded beside it
+            # under its own name, with that month and its age. A later month is never
+            # read back into an earlier change.
             found = bool(measures.get(t, {}).get("present"))
+            at = (measures.get(t, {}).get("evidence_roles") or {}).get("filing") \
+                if found else None
             last = next((m for m in sorted(measures.values(), key=lambda m: m["t"],
                                            reverse=True)
-                         if m["t"] <= t and m.get("evidence_roles")), {})
-            f = (last.get("evidence_roles") or {}).get("filing")
+                         if m["t"] <= t and m.get("present") and m.get("evidence_roles")),
+                        {})
+            lf = (last.get("evidence_roles") or {}).get("filing")
+            age = pos[t] - pos[last["t"]] if last and last["t"] in pos and t in pos \
+                else None
             basis = next((h.get("basis") for h in th.get("status_history", [])
                           if h["t"] == t), None) or {}
             rows.append({
@@ -112,8 +140,13 @@ def ledger(reg: dict) -> dict:
                 "shadow": ("undecided" if not ended and months < CONFIRM else
                            "never shown" if months < CONFIRM else "shown a month late"),
                 "found_at_change": found,
-                "filing_share": f, "filing_share_from": last.get("t"),
-                "filing_heavy": None if f is None else f >= FILING_SHARE,
+                # at the change month itself; None when the theme was not found then
+                "filing_share": at,
+                "filing_heavy": None if at is None else at >= FILING_SHARE,
+                # the last month-end at or before the change where it was found
+                "filing_share_last_found": lf, "filing_share_from": last.get("t"),
+                "filing_share_age_month_ends": age,
+                "filing_group": _group(found, at, lf),
                 "month_of_year": int(t[5:7])})
     rows.sort(key=lambda r: (r["t"], r["id"]))
 
@@ -127,10 +160,23 @@ def ledger(reg: dict) -> dict:
                 "still_holding": len(sel) - len(done),
                 "median_months_held": held[len(held) // 2] if held else None}
 
-    by_month = {m: {"filing_heavy": 0, "other": 0} for m in range(1, 13)}
+    by_month = {m: {"filing_heavy": 0, "other": 0, "theme_not_found": 0}
+                for m in range(1, 13)}
     for r in rows:
-        if r["filing_heavy"] is not None:
-            by_month[r["month_of_year"]]["filing_heavy" if r["filing_heavy"] else "other"] += 1
+        key = ("theme_not_found" if not r["found_at_change"] else
+               None if r["filing_heavy"] is None else
+               "filing_heavy" if r["filing_heavy"] else "other")
+        if key:
+            by_month[r["month_of_year"]][key] += 1
+    groups = {}
+    for key, _ in GROUPS:
+        sel = [r for r in rows if r["filing_group"] == key]
+        ages = sorted(r["filing_share_age_month_ends"] for r in sel
+                      if r["filing_share_age_month_ends"] is not None)
+        groups[key] = {**summarise(sel),
+                       # how old the mix is: 0 for a theme found at the change
+                       "median_age_month_ends": ages[len(ages) // 2] if ages else None,
+                       "max_age_month_ends": ages[-1] if ages else None}
     return {
         "through": snaps[-1] if snaps else None, "month_ends": len(snaps), "go_live": go_live,
         "rule": {"confirm_month_ends": CONFIRM, "reversal_within": BACK_WITHIN,
@@ -140,6 +186,7 @@ def ledger(reg: dict) -> dict:
         "simulated": summarise([r for r in rows if r["record"] == "simulated"]),
         "filing_heavy": summarise([r for r in rows if r["filing_heavy"]]),
         "not_filing_heavy": summarise([r for r in rows if r["filing_heavy"] is False]),
+        "by_filing_group": groups,
         "found_at_change": summarise([r for r in rows if r["found_at_change"]]),
         "not_found_at_change": summarise([r for r in rows if not r["found_at_change"]]),
         "by_month_of_year": by_month,
@@ -170,8 +217,6 @@ def markdown(rep: dict) -> str:
            "Held longer: shown a month late | Not yet decided | Median months held |",
            "|---|---|---|---|---|---|---|"]
     for name, key in (("All", "all"), ("Simulated", "simulated"), ("Live", "live"),
-                      ("Filing-heavy at the change", "filing_heavy"),
-                      ("Not filing-heavy", "not_filing_heavy"),
                       ("Theme found at the change", "found_at_change"),
                       ("Theme not found at the change", "not_found_at_change")):
         s = rep[key]
@@ -184,17 +229,41 @@ def markdown(rep: dict) -> str:
             f"made {rep['shadow_changes']}. The trade is in the two middle columns: every "
             "change in the first held for one month-end and would not have been shown, and "
             "every change in the second lasted and would have reached a reader one month "
-            "later. A one-month change is not proved to be noise by being short. Filing "
-            "share is unknown for "
-            f"{a['changes'] - rep['filing_heavy']['changes'] - rep['not_filing_heavy']['changes']}"
-            " changes made in a month the theme was not found.",
+            "later. A one-month change is not proved to be noise by being short.", "",
+            f"{rep['not_found_at_change']['changes']} of the {a['changes']} changes were "
+            "made at a month-end where the theme was not found at all: its share that "
+            "month is zero, which is what moved the comparison.",
+            "", "## Filing text and status changes", "",
+            f"A theme is filing-heavy when at least {rep['rule']['filing_heavy_at']:.0%} of "
+            "its passages are filing text. Only a theme found at the change month has a "
+            "mix at the change. For a theme not found that month the mix is unknown; the "
+            "rows marked \"when last found\" use the last earlier month-end where the theme "
+            "was found, and the last two columns say how old that is. They describe the "
+            "theme before the change, not at it, and are kept apart from the first two "
+            "rows. A later month is never used.", "",
+            "| Group | Changes | Reversed | Held one month-end only | Median months held | "
+            "Median age of the mix (month-ends) | Oldest |", "|---|---|---|---|---|---|---|"]
+    for key, name in GROUPS:
+        g = rep["by_filing_group"][key]
+        na = "n/a"
+        out.append(
+            f"| {name} | {g['changes']} | {_of(g['reversed'], g['changes'])} | "
+            f"{_of(g['held_one_month_end'], g['changes'])} | "
+            f"{g['median_months_held'] if g['median_months_held'] is not None else na} | "
+            f"{g['median_age_month_ends'] if g['median_age_month_ends'] is not None else na}"
+            f" | {g['max_age_month_ends'] if g['max_age_month_ends'] is not None else na} |")
+    out += [
             "", "## Changes by calendar month", "",
             "If filing-heavy themes change status with the filing calendar and not with what "
             "companies say, their changes will bunch in the months after annual and quarterly "
             "filings while the others spread out.", "",
-            "| Month | Filing-heavy | Other |", "|---|---|---|"]
+            "Filing-heavy and other count themes found at the change month, by their mix "
+            "that month. Changes made while the theme was not found are in their own "
+            "column.", "",
+            "| Month | Filing-heavy | Other | Theme not found |", "|---|---|---|---|"]
     names = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-    out += [f"| {names[m - 1]} | {v['filing_heavy']} | {v['other']} |"
+    out += [f"| {names[int(m) - 1]} | {v['filing_heavy']} | {v['other']} | "
+            f"{v['theme_not_found']} |"
             for m, v in rep["by_month_of_year"].items()]
     out += ["", "## The last 12 month-ends, change by change", "",
             "| Month-end | Theme | Change | Ratio | Record | Held | Then | Shadow rule |",

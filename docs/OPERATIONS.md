@@ -203,7 +203,8 @@ and run `uv run themegraph monitor refresh --documents`.
 **The site looks unchanged after a code update.** The site's page files are
 copied into `<site>` only when a refresh publishes a release. Run
 `uv run themegraph monitor refresh --no-ingest`, then hard-refresh the browser
-(Cmd+Shift+R). If it is still unchanged, the program may have been installed as
+(Cmd+Shift+R). Methodology and data → Freshness shows "Built by code": the commit
+that built the release, to compare with `git rev-parse --short HEAD`. If it is still unchanged, the program may have been installed as
 a fixed copy rather than from this folder: run `uv sync` and refresh again.
 
 **Titles are still keywords.** Either `ANTHROPIC_API_KEY` was not in the
@@ -243,6 +244,13 @@ late or never shown it. The shadow rule is not in use: the report is computed fr
 status history each time, stores nothing and changes no status. Changes are judged by
 whether the status lasted, never by basket returns, and almost all of the record is
 simulated. `monitor bundle` includes it.
+
+Many changes happen at a month-end where the theme was not found at all (its share is
+zero, which is what moves the comparison). Such a month has no passages, so the share of
+filing text **at the change** is unknown and is left unknown. The report records, under a
+separate name, the mix at the last earlier month-end where the theme was found, with that
+month and its age in month-ends, and summarises those changes in their own rows ("theme not
+found; ... when last found"). A later month is never read back into an earlier change.
 
 ### "Documents downloaded late"
 
@@ -316,6 +324,7 @@ rows are the earlier research study ([DESIGN.md](DESIGN.md)), not the monitor.
 |---|---|---|
 | `monitor refresh` | Update prices, documents when due, themes, titles, baskets; publish | Yes: FMP, Voyage, Claude |
 | `monitor refresh --no-ingest` | Recompute and publish from stored data | Claude for waiting titles and pairs; Voyage only if a month-end is processed |
+| `monitor refresh --no-ingest --no-claude` | The same with no Claude calls: stored titles and readings are kept, anything waiting stays waiting | Voyage only if a month-end is processed |
 | `monitor refresh --fixtures --as-of DATE` | The same on synthetic sample data | No |
 | `monitor serve` | Show the site at `http://127.0.0.1:8780/` (`--port`) | No |
 | `monitor progress` | Where a running refresh or rebuild is, and its memory | No |

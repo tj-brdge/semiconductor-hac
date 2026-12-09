@@ -47,15 +47,21 @@ def _version(pkg: str) -> str | None:
         return None
 
 
+def code_version(root: Path = ROOT) -> dict:
+    """Which code is running: the git commit and whether tracked source or config
+    differed from it. None where git cannot say (an installed copy, no repository)."""
+    dirty = _git(root, "status", "--porcelain", "--untracked-files=no", "--", "src",
+                 "config", "labels", "uv.lock")
+    return {"git_commit": _git(root, "rev-parse", "HEAD"),
+            "git_dirty": None if dirty is None else bool(dirty)}
+
+
 def run_provenance(cfg: PipelineConfig, universe: UniverseConfig, root: Path = ROOT) -> dict:
     lock = root / "uv.lock"
     labels = root / "labels" / "themes.yaml"
-    dirty = _git(root, "status", "--porcelain", "--untracked-files=no", "--", "src",
-                 "config", "labels", "uv.lock")
     return {
         "source_sha256": _sha_files(list((root / "src").rglob("*.py")), root),
-        "git_commit": _git(root, "rev-parse", "HEAD"),
-        "git_dirty": None if dirty is None else bool(dirty),
+        **code_version(root),
         "labels_sha256": hashlib.sha256(labels.read_bytes()).hexdigest()
         if labels.exists() else None,
         "lockfile_sha256": hashlib.sha256(lock.read_bytes()).hexdigest()

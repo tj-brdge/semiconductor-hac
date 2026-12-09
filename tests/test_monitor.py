@@ -61,6 +61,7 @@ def test_refresh_writes_the_output_scorecard(two_refreshes):
     # the same source coverage is published with the release, for the site to show
     idx = json.loads((_release(two_refreshes["site"]) / "index.json").read_text())
     assert idx["source_coverage"]["listed"] == q["sources"]["listed"]
+    assert set(idx["code"]) == {"git_commit", "git_dirty"}     # which code built the release
     assert all("live_days" in r["market"] for r in idx["themes"])
     assert "# Review queue" in (two_refreshes["state"] / "quality.md").read_text()
 

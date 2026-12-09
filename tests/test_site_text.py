@@ -91,3 +91,33 @@ def test_source_and_benchmark_limits_are_shown_where_they_apply():
     assert "No benchmark is added here without a documented case" in APP
     assert "they are real estate trusts" in APP
     assert "no sector benchmark is configured for it" in APP
+
+
+def test_the_live_record_is_never_given_a_negative_age():
+    got = _node(_helper("daysBetween") + _helper("liveAgeOf")
+                + 'console.log(JSON.stringify([liveAgeOf("2026-11-22", "2026-12-07"),'
+                  ' liveAgeOf("2026-11-22", "2026-11-22"), liveAgeOf("2026-11-22", "2026-11-01"),'
+                  ' liveAgeOf(null, "2026-11-01")]))')
+    assert got == [15, 0, None, None]
+
+
+def test_the_site_says_it_is_a_beta_research_tool_and_where_its_text_comes_from():
+    from themegraph.monitor.clusters import QUOTE_CHARS
+    html = (Path(__file__).parents[1] / "src/themegraph/monitor/site/index.html").read_text()
+    assert ">Beta</span>" in html and "<title>Themegraph (beta)</title>" in html
+    assert "Beta, shared for feedback." in html and "not investment advice" in html
+    assert "Nothing here has been shown to predict returns" in html
+    note = _helper("SOURCES_NOTE")
+    assert "supplied by a commercial data provider" in note
+    assert f"up to {QUOTE_CHARS} characters" in note       # the published excerpt length
+    assert "${SOURCES_NOTE}" in _function("method")
+
+
+def test_a_release_says_which_code_built_it():
+    got = _node('const esc = (s) => String(s);' + _helper("codeText")
+                + 'console.log(JSON.stringify([codeText({git_commit: "f5f5b06b8b5e", git_dirty:'
+                  ' false}), codeText({git_commit: "f5f5b06b8b5e", git_dirty: true}),'
+                  ' codeText(null), codeText({git_commit: null})]))')
+    assert "f5f5b06<" in got[0] and "uncommitted" not in got[0]
+    assert got[1].endswith("with uncommitted changes")
+    assert got[2] == got[3] == "not recorded"            # never a made-up version
