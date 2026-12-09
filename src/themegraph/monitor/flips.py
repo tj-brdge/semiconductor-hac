@@ -88,7 +88,15 @@ def ledger(reg: dict) -> dict:
             ended = k + 1 < len(runs)
             months = (runs[k + 1][0] if ended else len(raw)) - i
             nxt = runs[k + 1][1] if ended else None
-            f = (measures.get(t, {}).get("evidence_roles") or {}).get("filing")
+            # A status can change at a month-end where the theme was not found at all
+            # (its share is then zero, which is what pulls the comparison down). There
+            # is no evidence mix for such a month, so the mix is taken from the last
+            # month-end at or before the change where the theme was found.
+            found = bool(measures.get(t, {}).get("present"))
+            last = next((m for m in sorted(measures.values(), key=lambda m: m["t"],
+                                           reverse=True)
+                         if m["t"] <= t and m.get("evidence_roles")), {})
+            f = (last.get("evidence_roles") or {}).get("filing")
             basis = next((h.get("basis") for h in th.get("status_history", [])
                           if h["t"] == t), None) or {}
             rows.append({
@@ -103,7 +111,8 @@ def ledger(reg: dict) -> dict:
                 # month-end's changes are not yet decided either way.
                 "shadow": ("undecided" if not ended and months < CONFIRM else
                            "never shown" if months < CONFIRM else "shown a month late"),
-                "filing_share": f,
+                "found_at_change": found,
+                "filing_share": f, "filing_share_from": last.get("t"),
                 "filing_heavy": None if f is None else f >= FILING_SHARE,
                 "month_of_year": int(t[5:7])})
     rows.sort(key=lambda r: (r["t"], r["id"]))
@@ -131,6 +140,8 @@ def ledger(reg: dict) -> dict:
         "simulated": summarise([r for r in rows if r["record"] == "simulated"]),
         "filing_heavy": summarise([r for r in rows if r["filing_heavy"]]),
         "not_filing_heavy": summarise([r for r in rows if r["filing_heavy"] is False]),
+        "found_at_change": summarise([r for r in rows if r["found_at_change"]]),
+        "not_found_at_change": summarise([r for r in rows if not r["found_at_change"]]),
         "by_month_of_year": by_month,
         "last_12": [r for r in rows if r["t"] in pos and pos[r["t"]] >= len(snaps) - 12],
         "changes": rows}
@@ -160,7 +171,9 @@ def markdown(rep: dict) -> str:
            "|---|---|---|---|---|---|---|"]
     for name, key in (("All", "all"), ("Simulated", "simulated"), ("Live", "live"),
                       ("Filing-heavy at the change", "filing_heavy"),
-                      ("Not filing-heavy", "not_filing_heavy")):
+                      ("Not filing-heavy", "not_filing_heavy"),
+                      ("Theme found at the change", "found_at_change"),
+                      ("Theme not found at the change", "not_found_at_change")):
         s = rep[key]
         out.append(f"| {name} | {s['changes']} | {_of(s['reversed'], s['changes'])} | "
                    f"{_of(s['held_one_month_end'], s['changes'])} | "

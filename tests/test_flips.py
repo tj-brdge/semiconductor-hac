@@ -16,12 +16,13 @@ def _reg():
         "id": "t1", "name": "spike", "published": True, "published_snapshot": S[0],
         "status_history": [_h(0, "new", "stable"), _h(4, "stable", "strengthening", 1.31),
                            _h(5, "strengthening", "stable", 1.1)],
-        "measures": [{"t": S[4], "evidence_roles": {"filing": 0.97}}]}
+        "measures": [{"t": S[4], "present": True, "evidence_roles": {"filing": 0.97}},
+                     {"t": S[5], "present": False, "share": 0.0}]}
     lasting = {  # a change that holds, then a later one still holding at the end
         "id": "t2", "name": "lasting", "published": True, "published_snapshot": S[0],
         "status_history": [_h(0, "new", "stable"), _h(3, "stable", "cooling", 0.7),
                            _h(11, "cooling", "stable", 0.9)],
-        "measures": [{"t": S[3], "evidence_roles": {"filing": 0.2}}]}
+        "measures": [{"t": S[3], "present": True, "evidence_roles": {"filing": 0.2}}]}
     quiet = {  # lifecycle steps are not discussion changes
         "id": "t3", "name": "quiet", "published": True, "published_snapshot": S[0],
         "status_history": [_h(0, "new", "stable"), _h(6, "stable", "inactive"),
@@ -62,9 +63,27 @@ def test_each_change_is_recorded_with_whether_it_lasted():
     assert rep["all"] == {"changes": 4, "reversed": 1, "held_one_month_end": 1,
                           "held_longer": 2, "undecided": 1, "still_holding": 2,
                           "median_months_held": 8}
-    assert rep["live"]["changes"] == 1 and rep["filing_heavy"]["changes"] == 1
+    assert rep["live"]["changes"] == 1 and rep["filing_heavy"]["changes"] == 2
     assert rep["shadow_changes"] == 1           # only t2's lasting move to cooling
     assert rep["by_month_of_year"][5] == {"filing_heavy": 1, "other": 0}
+
+
+def test_a_change_in_a_month_the_theme_was_not_found_keeps_its_last_evidence_mix():
+    rep = ledger(_reg())
+    rows = {(r["id"], r["t"]): r for r in rep["changes"]}
+    back = rows[("t1", S[5])]                   # not found that month: no passages to read
+    assert back["found_at_change"] is False
+    assert (back["filing_share"], back["filing_share_from"]) == (0.97, S[4])
+    assert rows[("t1", S[4])]["found_at_change"] is True
+    assert rep["found_at_change"]["changes"] == 2
+    assert rep["not_found_at_change"]["changes"] == 2
+    # a mix recorded after the change is never read back into it
+    early = _reg()
+    early["themes"]["t2"]["measures"] = [
+        {"t": S[9], "present": True, "evidence_roles": {"filing": 1.0}}]
+    row = next(r for r in ledger(early)["changes"] if (r["id"], r["t"]) == ("t2", S[3]))
+    assert row["filing_share"] is None and row["filing_heavy"] is None
+    assert "theme was not found" in markdown(rep).replace("\n", " ")
 
 
 def test_the_report_changes_nothing_and_says_what_it_is():
