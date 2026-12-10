@@ -176,9 +176,38 @@ Choose a time an hour or two after the US market close. The job reads
 `~/.themegraph.env` and appends to `logs/refresh.log`. If the Mac is asleep, it
 runs when the Mac next wakes.
 
-To put the site on the web, upload the whole `site-tech-v2/` folder to any
-static host after each refresh, including a failed one, so that visitors see the
-failure notice beside the last good release.
+### Sharing the site
+
+The site is a folder of static files with no login of its own: anyone who can
+reach the address can read everything in it. For a small beta, put it behind
+something that asks who the visitor is. Any of these works with the folder as it
+is; none is set up by this repository:
+
+- a static host with access control in front (for example Cloudflare Pages with
+  Access, or Netlify with password protection): invited emails or one password;
+- a private network between your devices and your friends' (for example
+  Tailscale) with `uv run themegraph monitor serve` on your machine;
+- sending the folder as a zip, to be opened with
+  `python3 -m http.server` in it.
+
+Upload the whole `site-tech-v2/` folder after each refresh, including a failed
+one, so that visitors see the failure notice beside the last good release. The
+pages ask search engines not to index them, which is a request and not a lock.
+
+**Transcript text.** Passages from earnings-call transcripts come from a
+commercial data provider. If its terms do not allow showing them to other
+people, set this in the profile's `monitor.yaml` and republish:
+
+```yaml
+site:
+  transcript_excerpts: false
+```
+
+Transcript passages then carry company, date and speaker role and no words;
+filing and company-site passages are unchanged. Nothing stored is altered.
+Earlier releases in the site folder still hold the text, so publishing with the
+text withheld removes them and keeps only the new release. Titles and summaries
+are still written from all passages.
 
 ## When something goes wrong
 

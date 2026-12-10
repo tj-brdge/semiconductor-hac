@@ -110,7 +110,16 @@ def test_the_site_says_it_is_a_beta_research_tool_and_where_its_text_comes_from(
     note = _helper("SOURCES_NOTE")
     assert "supplied by a commercial data provider" in note
     assert f"up to {QUOTE_CHARS} characters" in note       # the published excerpt length
-    assert "${SOURCES_NOTE}" in _function("method")
+    assert "SOURCES_WITHHELD : SOURCES_NOTE}" in _function("method")
+    held = _helper("SOURCES_WITHHELD")                     # when the text is kept off the site
+    assert "their text is not shown on this site" in held
+    assert f"up to {QUOTE_CHARS} characters" in held
+    assert '<meta name="robots" content="noindex, nofollow">' in html
+    got = _node('const esc = (s) => String(s);' + _helper("WITHHELD") + _helper("quoteBody")
+                + 'console.log(JSON.stringify([quoteBody({text: "we said"}),'
+                  ' quoteBody({text: null, withheld: true})]))')
+    assert "we said" in got[0] and "not shown on this site" in got[1]
+    assert "null" not in got[1]                            # never a blank or "null" quote
 
 
 def test_a_release_says_which_code_built_it():
@@ -121,3 +130,20 @@ def test_a_release_says_which_code_built_it():
     assert "f5f5b06<" in got[0] and "uncommitted" not in got[0]
     assert got[1].endswith("with uncommitted changes")
     assert got[2] == got[3] == "not recorded"            # never a made-up version
+
+
+def test_a_theme_observed_and_not_found_is_told_apart_from_one_discussed_less():
+    helpers = ('const esc = (s) => String(s);' + _helper("ACTIVE_STATUS")
+               + _helper("absentMonths") + _helper("ABSENT_WHY") + _helper("absentTag"))
+    obs = lambda absent, current=True: {"current": current,  # noqa: E731
+                                        "months_absent_since_present": absent}
+    rows = [{"status": "cooling", "observation": obs(1)},
+            {"status": "cooling", "observation": obs(0)},         # found: plain cooling
+            {"status": "cooling", "observation": obs(2)},
+            {"status": "inactive", "observation": obs(4)},        # not an active status
+            {"status": "stable", "observation": obs(1, False)},   # no evidence: other tag
+            {"status": "stable"}]
+    got = _node(helpers + f"console.log(JSON.stringify({json.dumps(rows)}.map(absentTag)))")
+    assert "Not found this month" in got[0] and "different from the theme being" in got[0]
+    assert got[1] == "" and "Not found for 2 months" in got[2]
+    assert got[3] == got[4] == got[5] == ""

@@ -44,7 +44,14 @@ infrastructure, and materials. What is and is not known:
    data → Freshness**: "Built by code" should match `git rev-parse --short HEAD`.
 3. Read the overview, two or three themes with their passages, a company page,
    and Research and validation, on a phone as well as a desktop.
-4. Confirm the data provider's terms for the transcript excerpts.
+4. Confirm the data provider's terms for the transcript excerpts. If they do not
+   allow showing the text to other people, add `site: {transcript_excerpts: false}`
+   to the profile's `monitor.yaml` and republish (step 1): transcript passages
+   then appear with company, date and speaker role only, and earlier releases,
+   which still hold the text, are removed from the site folder.
+5. Share it somewhere only invited people can open. The site is a folder of
+   static files and has no login of its own; see "Sharing the site" in
+   [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Quick start
 
