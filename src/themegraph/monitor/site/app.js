@@ -42,12 +42,24 @@ const basisTag = (b) => b ? `<span class="tag ${BASIS[b][1]}" title="${b === "li
 const months = (sessions) => Math.max(0, Math.floor((sessions || 0) / 21));
 const daysBetween = (x, y) => (x && y ? Math.round((Date.parse(String(y).slice(0, 10)) - Date.parse(String(x).slice(0, 10))) / 864e5) : null);
 // How old the live record is: calendar days of observed prices since the monitor went live.
-const liveAge = () => daysBetween(S.index?.go_live, S.index?.data_as_of?.prices);
+// Days of observed prices since the live record began; null when unknown or when the
+// prices end before it (never a negative count).
+const liveAgeOf = (goLive, prices) => { const n = daysBetween(goLive, prices); return n == null || n < 0 ? null : n; };
+const liveAge = () => liveAgeOf(S.index?.go_live, S.index?.data_as_of?.prices);
 // One document is late for every month-end whose window held it, so the month-end
 // counts add up to more than the number of documents. Say both when both are known.
 const lateCount = (l) => l.distinct ? `${l.distinct} document${l.distinct === 1 ? "" : "s"} (${l.total} month-end counts)` : `${l.total} month-end counts of documents`;
 const LATE_NOTE = "They were public in the window of month-ends already processed, which were measured without them. Processed month-ends are append-only and are not rewritten; a late document counts only in later month-ends whose window still reaches it. This describes what was missing. It does not show that any later change in a theme was caused by these documents.";
 const AWAITING = "Awaiting first session";
+// A passage whose words are not published (config: site.transcript_excerpts false). The
+// company, date and kind of document are still shown; the words are never invented.
+const WITHHELD = "Transcript excerpt not shown on this site.";
+const quoteBody = (q) => (q.withheld || q.text == null ? `<blockquote class="withheld muted">${WITHHELD}</blockquote>` : `<blockquote>${esc(q.text)}…</blockquote>`);
+// Which code built the release: lets a reader see whether the site is behind the code.
+const codeText = (c) => (c?.git_commit ? `<span class="mono">${esc(String(c.git_commit).slice(0, 7))}</span>${c.git_dirty ? " with uncommitted changes" : ""}` : "not recorded");
+const SOURCES_WITHHELD = "Earnings-call transcripts are supplied by a commercial data provider and their text is not shown on this site: a transcript passage appears with its company, date and speaker role only. Filings are taken from the SEC's EDGAR system, and a few documents from companies' own investor sites; passages from those are quoted in excerpts of up to 500 characters. Titles and summaries are written from all of the passages, including the ones not shown.";
+// What the quoted passages are. A statement of fact about sources, not of rights.
+const SOURCES_NOTE = "Earnings-call transcripts are supplied by a commercial data provider. Filings are taken from the SEC's EDGAR system, and a few documents from companies' own investor sites. The passages quoted on theme and company pages are excerpts of up to 500 characters from those documents, shown so a title or summary can be checked against what was said. This site is a private beta; the excerpts are not for onward distribution.";
 // Source coverage (index.source_coverage, from monitor/quality.py): which listed
 // companies lack a kind of document in the current window. A fact about what was
 // downloaded; shown wherever the affected company or theme is read.
@@ -104,6 +116,13 @@ const help = (text) => `<button type="button" class="help" aria-label="${esc(tex
 // How current the evidence behind a status is (missing evidence is not decline).
 const stale = (r) => (r?.observation && !r.observation.current ? r.observation : null);
 const staleTag = (r) => { const o = stale(r); return o ? `<span class="tag ev" title="Too few of its companies had documents for ${o.months_unobserved} month${o.months_unobserved === 1 ? "" : "s"}. The status is carried from ${esc(fmtDate(o.last_observed, true))}; this is missing evidence, not a decline.">No recent evidence</span>` : ""; };
+// Observed and not found: the theme's companies had documents in the latest month and none
+// of its passages were among them. Its share is then zero, which is what moves the status;
+// that is a different thing from being discussed less, so it is said beside the status.
+const ACTIVE_STATUS = ["new", "stable", "strengthening", "cooling"];
+const absentMonths = (r) => { const o = r?.observation; return o && o.current && ACTIVE_STATUS.includes(r.status) && o.months_absent_since_present > 0 ? o.months_absent_since_present : 0; };
+const ABSENT_WHY = "Its companies had documents, and none of this theme's passages were found in them. The month counts as zero in the three-month comparison, which is what moves the status. That is different from the theme being discussed less.";
+const absentTag = (r) => { const n = absentMonths(r); return n ? `<span class="tag ev" title="${n === 1 ? "In the latest month" : `For ${n} months`}: ${ABSENT_WHY}">Not found ${n === 1 ? "this month" : `for ${n} months`}</span>` : ""; };
 // A theme shown under its keywords: either its title has not been written yet, or
 // the passages were judged to have no single clear subject (then it is not retried).
 const nameTag = (r) => r.label_source !== "keywords" ? "" : r.label_status === "ambiguous"
@@ -223,7 +242,7 @@ const COLS = {
   theme: { h: "Theme", cls: "t", text: true, sort: (r) => r.title.toLowerCase(),
     cell: (r) => `<a href="#/theme/${esc(r.id)}">${esc(r.title)}</a>${S.expanded && r.label_source !== "keywords" && r.summary ? `<span class="sub">${esc(firstSentence(r.summary))}</span>` : ""}<span class="sub">${nameTag(r) ? `${nameTag(r)} ` : ""}${esc((r.sectors || []).join(", "))}${familyOf(r).length ? ` · overlaps ${familyOf(r).length} similar` : ""}</span>` },
   status: { h: "Status", sort: (r) => -STATUS_ORDER[r.status], tip: "Discussion status: the last three months against the three before",
-    cell: (r) => `<span class="meta">${chip(r.status)}${staleTag(r)}${toneTag(r)}${r.route === "newly_covered" ? `<span class="tag" title="Visible because coverage expanded; not counted as emerging">Newly covered</span>` : ""}</span>` },
+    cell: (r) => `<span class="meta">${chip(r.status)}${staleTag(r)}${absentTag(r)}${toneTag(r)}${r.route === "newly_covered" ? `<span class="tag" title="Visible because coverage expanded; not counted as emerging">Newly covered</span>` : ""}</span>` },
   topic: { h: "Topic", text: true, sort: (r) => (r.group?.name || "").toLowerCase() || null, cell: (r) => r.group ? esc(r.group.name) : `<span class="na">—</span>` },
   route: { h: "Entered by", text: true, sort: (r) => r.route, cell: (r) => esc(ROUTE[r.route] || r.route || "—") },
   first: { h: "Published", sort: (r) => r.published_snapshot, tip: "Month-end at which the theme entered the monitor", cell: (r) => `<span style="white-space:nowrap">${esc(fmtDate(r.published_snapshot, true))}</span>` },
@@ -305,6 +324,7 @@ function guidePage() {
           ${term(`vs ${esc(bench())}`, "The basket's return minus the benchmark's, in percentage points (pts).")}
           ${term(`<span class="tag hw">Headwind</span>`, "Far more problem language than usual, by a fixed phrase list. <b>Tailwind</b> is the same for growth language.")}
           ${term(`<span class="tag ev">No recent evidence</span>`, "Too few of the theme's companies had documents to judge it. Not a decline.")}
+          ${term(`<span class="tag ev">Not found this month</span>`, "Its companies had documents and the theme was not in them. The month counts as zero, which can move a status to Cooling by itself.")}
           ${term(help("Like this one: a short definition appears when you point at or focus the mark."), "A definition, wherever you see this mark.")}
         </dl></section>
       <section class="panel"><div class="panel-head"><h2>Before you rely on it</h2></div>
@@ -563,7 +583,7 @@ function quoteHTML(q, cited) {
   return `<div class="quote ${esc(q.role)}"><div class="src"><span class="tag ${q.role === "analyst_question" ? "q" : ""}">${esc(ROLE[q.role] || q.role)}</span>
     <b>${company(q.symbol)}</b><span>${esc(fmtDate(q.date))}</span><span>${esc(q.doc_type || "")}</span>
     ${q.url ? `<a href="${esc(q.url)}" rel="noopener noreferrer" target="_blank">Source</a>` : ""}${cited.has(q.passage_id) ? `<span class="tag live">Cited in summary</span>` : ""}</div>
-    <blockquote>${esc(q.text)}…</blockquote></div>`;
+    ${quoteBody(q)}</div>`;
 }
 
 async function themePage(id, token) {
@@ -597,7 +617,7 @@ async function themePage(id, token) {
   }).join("");
   const retRow = (k, label) => {
     const r = R[k];
-    if (!r) return `<tr><td class="first">${label}</td><td colspan="${2 + 2 * B.length}" class="muted">${k === "live" ? `${AWAITING} after publication on ${esc(fmtDate(t.published_at))}: no live return exists yet` : "Not enough history"}</td></tr>`;
+    if (!r) return `<tr><td class="first">${label}</td><td colspan="${2 + 2 * B.length}" class="muted"><span class="fit">${k === "live" ? `${AWAITING} after publication on ${esc(fmtDate(t.published_at))}: no live return exists yet` : "Not enough history"}</span></td></tr>`;
     return `<tr><td class="first">${label} ${basisTag(r.basis)}</td><td class="small" data-k="Window">${esc(windowText(r, live?.start))}${k === "live" && p.live_days != null ? ` · ${p.live_days} session${p.live_days === 1 ? "" : "s"}` : ""}</td><td class="num" data-k="Basket">${pct(r.theme)}</td>${B.map((b) => `<td class="num" data-k="${esc(b)}">${pct(r[b])}</td>`).join("")}${B.map((b) => `<td class="num" data-k="vs ${esc(b)}">${pts(r["excess_vs_" + b])}</td>`).join("")}</tr>`;
   };
   const trend = t.market_trend || {};
@@ -621,7 +641,7 @@ async function themePage(id, token) {
   $("#main").innerHTML = `
     <nav class="crumb" aria-label="Breadcrumb"><a href="#/overview">Overview</a> / <a href="#/themes">Themes</a> / <span class="mono">${esc(t.id)}</span></nav>
     ${notices()}
-    <header class="hero"><div class="card-top"><h1>${esc(t.title)}</h1><span class="meta">${staleTag(t)} ${toneTag(S.byId[t.id] || {})} ${chip(t.status)}</span></div>
+    <header class="hero"><div class="card-top"><h1>${esc(t.title)}</h1><span class="meta">${staleTag(t)} ${absentTag(t)} ${toneTag(S.byId[t.id] || {})} ${chip(t.status)}</span></div>
       <p class="summary">${esc(t.summary)}</p>
       <p class="note">${labelNote(t)}</p>
       ${t.newly_covered ? `<p class="notice"><span><b>Newly covered.</b> This theme became visible when coverage expanded: ${t.newly_covered.new_companies.length} of its companies were added recently. Their earlier documents show the topic in ${t.newly_covered.backfill_present} of the ${t.newly_covered.of_last} months before ${esc(fmtDate(t.newly_covered.at))}; that is historical analysis, not an earlier discovery. Tracking began when it was published on ${esc(fmtDate(t.published_at))}.</span></p>` : ""}
@@ -888,6 +908,8 @@ function method() {
     <section class="panel prose" id="forward"><h2>Forward tests</h2><p>Three claims were written down before any outcome existed and are being tested on live data only. Their progress and the rules for reading them are on <a href="#/research">Research and validation</a>.</p></section>
     <section class="panel prose" id="coverage"><h2>Coverage</h2>
       ${sourceCoverageTable()}
+      <h3 id="sources">Where the text comes from</h3>
+      <p>${S.index.transcript_excerpts === "withheld" ? SOURCES_WITHHELD : SOURCES_NOTE}</p>
       <h3>The company list</h3>
       <p><b>${esc(U.name)}</b> (version ${esc(U.version)}): ${esc(U.description)}</p>
       <p>${U.n_companies} companies: ${Object.entries(U.sectors || {}).map(([k, v]) => `${esc(k)} (${v})`).join(", ")}. A theme can span several sectors. “Strongest” always means strongest among these companies.</p>
@@ -895,7 +917,7 @@ function method() {
       ${(U.changes || []).length ? `<ul>${U.changes.map((c) => `<li>${esc(fmtDate(c.date))}, version ${esc(c.version)}: ${esc(c.note || "")}${c.added?.length ? ` Added ${esc(c.added.join(", "))}.` : ""}${c.removed?.length ? ` Removed ${esc(c.removed.join(", "))}.` : ""}</li>`).join("")}</ul>` : ""}</section>
     <section class="panel" id="freshness"><h2>Freshness and the last update</h2>
       <dl class="dl"><dt>Prices through</dt><dd>${esc(fmtDate(a.prices))}</dd><dt>Calls and filings through</dt><dd>${esc(fmtDate(a.documents))}</dd>
-        <dt>Themes processed through</dt><dd>${esc(fmtDate(a.themes))}</dd><dt>This release</dt><dd class="mono">${esc(S.index.release)}</dd>
+        <dt>Themes processed through</dt><dd>${esc(fmtDate(a.themes))}</dd><dt>This release</dt><dd class="mono">${esc(S.index.release)}</dd><dt>Built by code</dt><dd>${codeText(S.index.code)}</dd>
         ${S.index.completeness?.doc_watermark ? `<dt>Documents last downloaded</dt><dd>${S.index.completeness.doc_watermark.at ? esc(fmtDate(S.index.completeness.doc_watermark.at)) : "no complete download yet"}. A month-end is processed only after a download made at least ${S.index.completeness.settle_days} days after it; this shows a download was made, not that providers had published everything.</dd>` : ""}
         ${(S.index.pending_snapshots || []).map((p) => `<dt>Waiting</dt><dd>${esc(fmtDate(p.t))}: ${esc(p.reason)}.</dd>`).join("")}
         ${S.index.late_documents ? `<dt>Late documents</dt><dd>${lateCount(S.index.late_documents)} downloaded late. ${LATE_NOTE} By month-end: ${Object.entries(S.index.late_documents.by_snapshot).map(([t, v]) => `${esc(fmtDate(t))}: ${v.documents}`).join(", ")}. <span class="mono">themegraph monitor late</span> lists each document and its size.</dd>` : ""}
@@ -1004,7 +1026,7 @@ function companyPage(sym) {
           ${S.index.business ? `<section class="panel"><div class="panel-head"><div><h2>Stated business relationships</h2><p class="note">What covered companies have said about each other in calls and filings over the last ${S.index.business.lookback_months} months, each read from the quoted passage. A statement can be out of date; unnamed counterparties cannot be found.</p></div></div>
             ${biz.length ? `<ul class="plain bizlist">${biz.slice(0, 12).map(bizItem).join("")}</ul>${biz.length > 12 ? `<p class="more"><a href="#/network">All ${biz.length} on Relationships →</a></p>` : ""}` : `<p class="empty">${S.index.business.pairs_read ? "No stated relationship with another covered company has been found." : "Relationships have not been read yet in this release."}</p>`}</section>` : ""}
           ${said.length ? `<section class="panel"><div class="panel-head"><div><h2>Quoted in themes</h2><p class="note">Passages from this company that lead a theme's evidence this month.</p></div></div>
-            <div class="quotes">${said.slice(0, 6).map((r) => `<div class="quote ${esc(r.quote.role)}"><div class="src"><span class="tag ${r.quote.role === "analyst_question" ? "q" : ""}">${esc(ROLE[r.quote.role] || r.quote.role || "")}</span><span>${esc(fmtDate(r.quote.date))}</span><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a></div><blockquote>${esc(r.quote.text)}…</blockquote></div>`).join("")}</div></section>` : ""}
+            <div class="quotes">${said.slice(0, 6).map((r) => `<div class="quote ${esc(r.quote.role)}"><div class="src"><span class="tag ${r.quote.role === "analyst_question" ? "q" : ""}">${esc(ROLE[r.quote.role] || r.quote.role || "")}</span><span>${esc(fmtDate(r.quote.date))}</span><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a></div>${quoteBody(r.quote)}</div>`).join("")}</div></section>` : ""}
         </div>
         <div class="stackv">
           <section class="panel"><div class="panel-head"><div><h2>Trades with</h2><p class="note">${net ? `Stocks whose returns moved with this one beyond ${esc(net.window.index)}, ${esc(fmtDate(net.window.start))} – ${esc(fmtDate(net.window.end))}. Co-movement is not evidence of a business relationship.` : "Not available in this release."}</p></div></div>
@@ -1033,7 +1055,7 @@ function bizSentence(l) {
 function bizItem(l) {
   const st = l.statements[0];
   return `<li class="biz"><p>${bizSentence(l)} <span class="small muted">· said by ${l.both_sides ? "both companies" : esc(nameOf(st.said_by))}, last on ${esc(fmtDate(l.last_said))}</span></p>
-    ${l.statements.slice(0, 2).map((x) => `<blockquote class="pull"><p>“${esc(x.text)}”</p><footer>${esc(nameOf(x.said_by))} · ${esc(ROLE[x.role] || x.role || "")} · ${esc(fmtDate(x.date))}${x.url ? ` · <a href="${esc(x.url)}" rel="noopener noreferrer" target="_blank">Source</a>` : ""}</footer></blockquote>`).join("")}</li>`;
+    ${l.statements.slice(0, 2).map((x) => `<blockquote class="pull"><p>${x.withheld || x.text == null ? `<span class="muted">${WITHHELD}</span>` : `“${esc(x.text)}”`}</p><footer>${esc(nameOf(x.said_by))} · ${esc(ROLE[x.role] || x.role || "")} · ${esc(fmtDate(x.date))}${x.url ? ` · <a href="${esc(x.url)}" rel="noopener noreferrer" target="_blank">Source</a>` : ""}</footer></blockquote>`).join("")}</li>`;
 }
 function businessSection() {
   const B = S.index.business;

@@ -7,6 +7,22 @@ A rule change must be added here, dated, before it takes effect.
 Each entry ends with a tag: rule change, display only, data input or bug fix. How things work now
 is in `docs/METHOD.md`.
 
+### 2026-12-09 — Beta labelling; the flip report keeps an unknown filing mix unknown
+The site carries a Beta mark and says where its text comes from (Methodology and data →
+Coverage). Each release records the commit that built it. `monitor refresh --no-claude`
+republishes with no Claude calls. In the status-change report, a change made at a month-end
+where the theme was not found has no filing share at the change; the mix when the theme was
+last found is recorded separately with its month and age, and summarised in its own rows.
+No status rule, threshold, basket or stored month-end changed. Tag: display only.
+
+### 2026-12-10 — "Not found this month"; transcript text can be kept off the site
+An active theme whose companies had documents in the latest month, with none of its passages
+among them, carries a "Not found this month" tag beside its status, because that month counts
+as zero and can move the status by itself. The status rule is unchanged. A profile can set
+`site.transcript_excerpts: false`: transcript passages are then published without their words
+and earlier releases are removed from the site folder. The default is unchanged (shown). The
+pages ask search engines not to index them. Tag: display only.
+
 ### 2026-12-08 — Themes page shows active themes by default; keyword names are explained
 The Themes page opens on active themes (inactive and merged ones are one click away). A theme
 still shown under its keywords carries a tag saying why: "Title pending" (no title written yet)

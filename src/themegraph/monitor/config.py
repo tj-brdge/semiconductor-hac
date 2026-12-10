@@ -68,6 +68,14 @@ class Evidence(_S):
     quotes: int = 5
 
 
+class Site(_S):
+    # Whether the published site carries the text of earnings-call transcript
+    # passages. Transcripts come from a commercial data provider; set this to false
+    # where its terms do not allow showing them to other people. Filing and
+    # company-site passages are public documents and are not affected.
+    transcript_excerpts: bool = True
+
+
 class Freshness(_S):
     price_stale_sessions: int = 3
     documents_stale_days: int = 21
@@ -148,6 +156,7 @@ class MonitorConfig(_S):
     market: Market = Market()
     coverage: CoverageRules = CoverageRules()
     evidence: Evidence = Evidence()
+    site: Site = Site()
     freshness: Freshness = Freshness()
     labels: Labels = Labels()
     comovement: Comovement = Comovement()

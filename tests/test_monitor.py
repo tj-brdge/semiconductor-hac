@@ -61,6 +61,7 @@ def test_refresh_writes_the_output_scorecard(two_refreshes):
     # the same source coverage is published with the release, for the site to show
     idx = json.loads((_release(two_refreshes["site"]) / "index.json").read_text())
     assert idx["source_coverage"]["listed"] == q["sources"]["listed"]
+    assert set(idx["code"]) == {"git_commit", "git_dirty"}     # which code built the release
     assert all("live_days" in r["market"] for r in idx["themes"])
     assert "# Review queue" in (two_refreshes["state"] / "quality.md").read_text()
 
@@ -351,3 +352,62 @@ def test_hindsight_path_is_separate_from_the_index_and_its_returns():
     assert perf["series"][0]["theme"] == 100.0
     assert perf["returns"]["full_period"]["start"] == perf["first_entry"]
     assert all(r["date"] >= perf["first_entry"] for r in perf["series"])
+
+
+def test_transcript_text_can_be_kept_off_the_published_site(tmp_path):
+    """site.transcript_excerpts false: transcript passages keep who and when and lose
+    their words everywhere in the release; filings are untouched; stored data is not."""
+    from themegraph.monitor.export import withhold_transcripts
+    doc = {"evidence": {"latest": [
+        {"doc_type": "transcript", "symbol": "A", "date": "2021-01-01", "text": "said"},
+        {"doc_type": "10-K:mdna", "symbol": "B", "text": "filed"}]},
+        "quote": {"doc_type": "transcript", "text": "said"}, "summary": "kept"}
+    out = withhold_transcripts(doc)
+    t, f = out["evidence"]["latest"]
+    assert (t["text"], t["withheld"], t["symbol"], t["date"]) == (None, True, "A", "2021-01-01")
+    assert f == {"doc_type": "10-K:mdna", "symbol": "B", "text": "filed"}
+    assert out["quote"]["text"] is None and out["summary"] == "kept"
+    assert doc["evidence"]["latest"][0]["text"] == "said"          # the input is not changed
+
+    state, site = tmp_path / "state", tmp_path / "site"
+    day = pd.Timestamp("2021-06-30").date()
+    M.refresh(state, site, fixtures=True, as_of=day, log=lambda *a: None)
+    first = _release(site)
+    assert json.loads((first / "index.json").read_text())["transcript_excerpts"] == "shown"
+    assert '"doc_type": "transcript"' in "".join(
+        p.read_text() for p in (first / "themes").glob("*.json"))
+
+    import themegraph.monitor.refresh as R
+    real = R.load_monitor
+
+    def withheld(path=None):
+        cfg = real(path)
+        cfg.site.transcript_excerpts = False
+        return cfg
+    R.load_monitor = withheld
+    try:
+        st = M.refresh(state, site, fixtures=True, as_of=day, log=lambda *a: None)
+    finally:
+        R.load_monitor = real
+    assert st["ok"]
+    rel = _release(site)
+    assert [p.name for p in (site / "data" / "releases").iterdir()] == [rel.name]  # old gone
+    idx = json.loads((rel / "index.json").read_text())
+    assert idx["transcript_excerpts"] == "withheld"
+
+    def passages(node):
+        if isinstance(node, dict):
+            if "doc_type" in node and "text" in node:
+                yield node
+            for v in node.values():
+                yield from passages(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from passages(v)
+    seen = [p for f in [rel / "index.json", *(rel / "themes").glob("*.json")]
+            for p in passages(json.loads(f.read_text()))]
+    assert seen and all(p["text"] is None and p["withheld"]
+                        for p in seen if p["doc_type"] == "transcript")
+    reg = json.loads((state / "registry.json").read_text())
+    assert any(q.get("text") for t in reg["themes"].values()
+               for q in (t.get("evidence") or {}).get("latest", []))   # stored text is kept

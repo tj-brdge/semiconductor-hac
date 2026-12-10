@@ -63,27 +63,51 @@ def test_each_change_is_recorded_with_whether_it_lasted():
     assert rep["all"] == {"changes": 4, "reversed": 1, "held_one_month_end": 1,
                           "held_longer": 2, "undecided": 1, "still_holding": 2,
                           "median_months_held": 8}
-    assert rep["live"]["changes"] == 1 and rep["filing_heavy"]["changes"] == 2
+    assert rep["live"]["changes"] == 1 and rep["filing_heavy"]["changes"] == 1
     assert rep["shadow_changes"] == 1           # only t2's lasting move to cooling
-    assert rep["by_month_of_year"][5] == {"filing_heavy": 1, "other": 0}
+    assert rep["by_month_of_year"][5] == {"filing_heavy": 1, "other": 0, "theme_not_found": 0}
 
 
-def test_a_change_in_a_month_the_theme_was_not_found_keeps_its_last_evidence_mix():
+def test_a_mix_from_an_earlier_month_is_never_called_the_mix_at_the_change():
     rep = ledger(_reg())
     rows = {(r["id"], r["t"]): r for r in rep["changes"]}
     back = rows[("t1", S[5])]                   # not found that month: no passages to read
     assert back["found_at_change"] is False
-    assert (back["filing_share"], back["filing_share_from"]) == (0.97, S[4])
-    assert rows[("t1", S[4])]["found_at_change"] is True
-    assert rep["found_at_change"]["changes"] == 2
-    assert rep["not_found_at_change"]["changes"] == 2
+    assert back["filing_share"] is None and back["filing_heavy"] is None
+    assert (back["filing_share_last_found"], back["filing_share_from"],
+            back["filing_share_age_month_ends"]) == (0.97, S[4], 1)
+    assert back["filing_group"] == "heavy_when_last_found"
+    up = rows[("t1", S[4])]                     # found: its own month, age zero
+    assert (up["filing_share"], up["filing_share_from"], up["filing_share_age_month_ends"],
+            up["filing_group"]) == (0.97, S[4], 0, "heavy_at_change")
+    late = rows[("t2", S[11])]                  # last found eight month-ends earlier
+    assert (late["filing_share"], late["filing_share_last_found"],
+            late["filing_share_age_month_ends"], late["filing_group"]) == \
+        (None, 0.2, 8, "not_heavy_when_last_found")
+    g = rep["by_filing_group"]
+    assert {k: v["changes"] for k, v in g.items()} == {
+        "heavy_at_change": 1, "not_heavy_at_change": 1, "heavy_when_last_found": 1,
+        "not_heavy_when_last_found": 1, "unknown": 0}
+    assert g["not_heavy_when_last_found"]["max_age_month_ends"] == 8
+    # the headline filing-heavy counts hold only changes with a mix at the change
+    assert rep["filing_heavy"]["changes"] == 1 and rep["not_filing_heavy"]["changes"] == 1
+    assert rep["by_month_of_year"][6] == {"filing_heavy": 0, "other": 0,
+                                          "theme_not_found": 1}
     # a mix recorded after the change is never read back into it
     early = _reg()
     early["themes"]["t2"]["measures"] = [
         {"t": S[9], "present": True, "evidence_roles": {"filing": 1.0}}]
     row = next(r for r in ledger(early)["changes"] if (r["id"], r["t"]) == ("t2", S[3]))
-    assert row["filing_share"] is None and row["filing_heavy"] is None
-    assert "theme was not found" in markdown(rep).replace("\n", " ")
+    assert (row["filing_share"], row["filing_share_last_found"], row["filing_group"]) == \
+        (None, None, "unknown")
+    # a month where the theme was absent is not a source, whatever it carries
+    absent = _reg()
+    absent["themes"]["t1"]["measures"][1]["evidence_roles"] = {"filing": 0.1}
+    row = next(r for r in ledger(absent)["changes"] if (r["id"], r["t"]) == ("t1", S[5]))
+    assert row["filing_share"] is None and row["filing_share_last_found"] == 0.97
+    text = markdown(rep).replace("\n", " ")
+    assert "Theme not found; filing-heavy when last found" in text
+    assert "A later month is never used" in text
 
 
 def test_the_report_changes_nothing_and_says_what_it_is():

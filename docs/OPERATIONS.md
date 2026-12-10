@@ -176,9 +176,55 @@ Choose a time an hour or two after the US market close. The job reads
 `~/.themegraph.env` and appends to `logs/refresh.log`. If the Mac is asleep, it
 runs when the Mac next wakes.
 
-To put the site on the web, upload the whole `site-tech-v2/` folder to any
-static host after each refresh, including a failed one, so that visitors see the
-failure notice beside the last good release.
+### Sharing the site
+
+The site is a folder of static files with no login of its own: anyone who can
+reach the address can read everything in it. For a small beta, put it behind
+something that asks who the visitor is. Any of these works with the folder as it
+is; none is set up by this repository:
+
+- a static host with access control in front (for example Cloudflare Pages with
+  Access, or Netlify with password protection): invited emails or one password;
+- a private network between your devices and your friends' (for example
+  Tailscale) with `uv run themegraph monitor serve` on your machine;
+- sending the folder as a zip, to be opened with
+  `python3 -m http.server` in it.
+
+**Recommended for the beta: a static host with invited-email access in front.**
+It behaves like the public site will, on phones as well, and nobody uninvited
+can open it. In outline, with Cloudflare (follow its current documentation for
+the exact screens):
+
+1. Create a Pages project by direct upload and upload the `site-tech-v2/` folder.
+2. In Zero Trust, add an Access application for the project's address with a
+   policy that allows the email addresses you invite. Visitors get a one-time
+   code by email.
+3. Open the address in a private window: it should ask for an email before
+   showing anything. Check the project's other addresses (preview links) are
+   covered by the same policy.
+4. After each refresh, upload the folder again.
+
+Going public later is removing the Access application; nothing in the site
+changes.
+
+Upload the whole `site-tech-v2/` folder after each refresh, including a failed
+one, so that visitors see the failure notice beside the last good release. The
+pages ask search engines not to index them, which is a request and not a lock.
+
+**Transcript text.** Passages from earnings-call transcripts come from a
+commercial data provider. If its terms do not allow showing them to other
+people, set this in the profile's `monitor.yaml` and republish:
+
+```yaml
+site:
+  transcript_excerpts: false
+```
+
+Transcript passages then carry company, date and speaker role and no words;
+filing and company-site passages are unchanged. Nothing stored is altered.
+Earlier releases in the site folder still hold the text, so publishing with the
+text withheld removes them and keeps only the new release. Titles and summaries
+are still written from all passages.
 
 ## When something goes wrong
 
@@ -203,7 +249,8 @@ and run `uv run themegraph monitor refresh --documents`.
 **The site looks unchanged after a code update.** The site's page files are
 copied into `<site>` only when a refresh publishes a release. Run
 `uv run themegraph monitor refresh --no-ingest`, then hard-refresh the browser
-(Cmd+Shift+R). If it is still unchanged, the program may have been installed as
+(Cmd+Shift+R). Methodology and data → Freshness shows "Built by code": the commit
+that built the release, to compare with `git rev-parse --short HEAD`. If it is still unchanged, the program may have been installed as
 a fixed copy rather than from this folder: run `uv sync` and refresh again.
 
 **Titles are still keywords.** Either `ANTHROPIC_API_KEY` was not in the
@@ -243,6 +290,13 @@ late or never shown it. The shadow rule is not in use: the report is computed fr
 status history each time, stores nothing and changes no status. Changes are judged by
 whether the status lasted, never by basket returns, and almost all of the record is
 simulated. `monitor bundle` includes it.
+
+Many changes happen at a month-end where the theme was not found at all (its share is
+zero, which is what moves the comparison). Such a month has no passages, so the share of
+filing text **at the change** is unknown and is left unknown. The report records, under a
+separate name, the mix at the last earlier month-end where the theme was found, with that
+month and its age in month-ends, and summarises those changes in their own rows ("theme not
+found; ... when last found"). A later month is never read back into an earlier change.
 
 ### "Documents downloaded late"
 
@@ -316,6 +370,7 @@ rows are the earlier research study ([DESIGN.md](DESIGN.md)), not the monitor.
 |---|---|---|
 | `monitor refresh` | Update prices, documents when due, themes, titles, baskets; publish | Yes: FMP, Voyage, Claude |
 | `monitor refresh --no-ingest` | Recompute and publish from stored data | Claude for waiting titles and pairs; Voyage only if a month-end is processed |
+| `monitor refresh --no-ingest --no-claude` | The same with no Claude calls: stored titles and readings are kept, anything waiting stays waiting | Voyage only if a month-end is processed |
 | `monitor refresh --fixtures --as-of DATE` | The same on synthetic sample data | No |
 | `monitor serve` | Show the site at `http://127.0.0.1:8780/` (`--port`) | No |
 | `monitor progress` | Where a running refresh or rebuild is, and its memory | No |

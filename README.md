@@ -6,7 +6,9 @@ themes. Each month it measures every theme again, and it tracks an equal-weight
 basket of the theme's companies against market and sector benchmarks. The results
 are published as a static website that one command keeps up to date.
 
-Discussion and prices are measured separately and never mixed into one score.
+It is a research and monitoring tool in beta. It does not predict returns and does
+not recommend any investment. Discussion and prices are measured separately and
+never mixed into one score.
 
 ## Status
 
@@ -20,10 +22,38 @@ infrastructure, and materials. What is and is not known:
   no longer exist and includes companies nobody would have picked at the time,
   so it flatters the past. Only days after a theme was actually published are
   live, and the site labels every figure as simulated or live.
-- **The site has been verified on synthetic sample data only.** The build
-  environment cannot reach the data providers. Refreshes on real data run on the
-  owner's machine, and those outputs have not yet been reviewed.
+- **The real-data reports have been reviewed; the real-data site has not been
+  checked in a browser.** Refreshes on real data run on the owner's machine,
+  because the build environment cannot reach the data providers. The reports from
+  the 8 December 2026 run (review queue, late documents, source coverage, status
+  changes) were read and the run was clean. The website itself has been opened
+  and checked, at desktop and phone width, on synthetic sample data only. The
+  real-data site should be looked through by a person before it is shared.
+- **Quoted passages include excerpts of earnings-call transcripts from a
+  commercial data provider.** The owner has stated (10 December 2026) that the
+  provider licence allows showing them to others. The licence text is not part
+  of this repository and has not been checked here; the text can be switched off
+  (step 4 below) if that changes.
 - The code is covered by offline automated tests (`uv run pytest -q`).
+
+### Before sharing the beta
+
+1. `git pull`, then `uv run themegraph monitor refresh --no-ingest --no-claude`.
+   This downloads nothing and makes no Claude calls; it republishes the site from
+   stored data with the current code. It appends a release and changes no past
+   month-end.
+2. Open the site (`uv run themegraph monitor serve`) and check **Methodology and
+   data → Freshness**: "Built by code" should match `git rev-parse --short HEAD`.
+3. Read the overview, two or three themes with their passages, a company page,
+   and Research and validation, on a phone as well as a desktop.
+4. Transcript excerpts are shown by default. If the provider's terms ever stop
+   allowing that, add `site: {transcript_excerpts: false}`
+   to the profile's `monitor.yaml` and republish (step 1): transcript passages
+   then appear with company, date and speaker role only, and earlier releases,
+   which still hold the text, are removed from the site folder.
+5. Share it somewhere only invited people can open. The site is a folder of
+   static files and has no login of its own; see "Sharing the site" in
+   [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Quick start
 

@@ -466,9 +466,12 @@ kbd { font: 600 .75rem var(--mono); border: 1px solid var(--line-strong); border
    Lists of themes and companies become cards (a wide table that scrolls sideways hides its
    numbers); numeric grids keep their shape, scroll sideways with the first column pinned,
    and show a shadow where more is off-screen. Touch targets are at least 40px. */
+.brand .badge.beta { margin-left: 2px; background: transparent; color: #cbd5e1; border: 1px solid #475569; }
 .only-mobile { display: none; }
 @media (max-width: 720px) {
   .only-mobile { display: flex; }
+  /* a message spanning a sideways-scrolling table stays inside the screen */
+  td .fit { display: block; max-width: 58vw; white-space: normal; }
   html, body { overflow-x: hidden; }
   body { font-size: 14.5px; }
   .top { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }

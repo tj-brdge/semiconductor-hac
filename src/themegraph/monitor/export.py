@@ -386,7 +386,7 @@ def representative_quote(doc: dict, limit: int = 220) -> dict | None:
         end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))
         text = cut[:end + 1] if end > limit // 2 else cut.rsplit(" ", 1)[0] + "…"
     return {"text": text, "symbol": q.get("symbol"), "date": q.get("date"),
-            "role": q.get("role")}
+            "role": q.get("role"), "doc_type": q.get("doc_type")}
 
 
 def company_index(docs: list[dict], sector: dict[str, str]) -> list[dict]:
@@ -513,6 +513,22 @@ def _reject(name: str):
     raise ValueError(f"non-standard JSON constant {name}")
 
 
+def withhold_transcripts(node):
+    """A copy of release data with the text of every transcript passage removed.
+    Anything carrying a `doc_type` of "transcript" and a `text` keeps where and when
+    it was said and loses the words (`text` None, `withheld` true). Filing and
+    company-site passages are left as they are. Nothing stored is changed: this is
+    applied to what is published only."""
+    if isinstance(node, list):
+        return [withhold_transcripts(x) for x in node]
+    if not isinstance(node, dict):
+        return node
+    out = {k: withhold_transcripts(v) for k, v in node.items()}
+    if out.get("doc_type") == "transcript" and "text" in out:
+        out["text"], out["withheld"] = None, True
+    return out
+
+
 def publish(site: Path, docs: list[dict], meta: dict, mcfg,
             snapshots: list[str] | None = None) -> str:
     """Write a release and make it current. Returns the release id."""
@@ -527,6 +543,10 @@ def publish(site: Path, docs: list[dict], meta: dict, mcfg,
              "companies": companies,
              "network": network(companies, docs, meta.get("market_clusters"))}
     index.pop("company_sectors", None)
+    withheld = not mcfg.site.transcript_excerpts
+    index["transcript_excerpts"] = "withheld" if withheld else "shown"
+    if withheld:
+        index, docs = withhold_transcripts(index), withhold_transcripts(docs)
     try:
         _dump(staging / "index.json", index)
         for d in docs:
@@ -551,6 +571,11 @@ def publish(site: Path, docs: list[dict], meta: dict, mcfg,
             shutil.copyfile(p, site / p.name)
     old = sorted(p for p in (site / "data" / "releases").iterdir()
                  if p.is_dir() and not p.name.startswith("."))[:-KEEP_RELEASES]
+    if withheld:
+        # Earlier releases may still hold the text; a site folder that is about to be
+        # shared must not carry them, so only the new release is kept.
+        old = [p for p in (site / "data" / "releases").iterdir()
+               if p.is_dir() and not p.name.startswith(".") and p.name != rel_id]
     for p in old:
         shutil.rmtree(p, ignore_errors=True)
     return rel_id
