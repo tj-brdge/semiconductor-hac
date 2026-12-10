@@ -190,6 +190,23 @@ is; none is set up by this repository:
 - sending the folder as a zip, to be opened with
   `python3 -m http.server` in it.
 
+**Recommended for the beta: a static host with invited-email access in front.**
+It behaves like the public site will, on phones as well, and nobody uninvited
+can open it. In outline, with Cloudflare (follow its current documentation for
+the exact screens):
+
+1. Create a Pages project by direct upload and upload the `site-tech-v2/` folder.
+2. In Zero Trust, add an Access application for the project's address with a
+   policy that allows the email addresses you invite. Visitors get a one-time
+   code by email.
+3. Open the address in a private window: it should ask for an email before
+   showing anything. Check the project's other addresses (preview links) are
+   covered by the same policy.
+4. After each refresh, upload the folder again.
+
+Going public later is removing the Access application; nothing in the site
+changes.
+
 Upload the whole `site-tech-v2/` folder after each refresh, including a failed
 one, so that visitors see the failure notice beside the last good release. The
 pages ask search engines not to index them, which is a request and not a lock.

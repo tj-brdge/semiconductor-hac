@@ -30,8 +30,10 @@ infrastructure, and materials. What is and is not known:
   and checked, at desktop and phone width, on synthetic sample data only. The
   real-data site should be looked through by a person before it is shared.
 - **Quoted passages include excerpts of earnings-call transcripts from a
-  commercial data provider.** Whether the provider's terms allow showing them to
-  other people is for the owner to confirm before sharing the site.
+  commercial data provider.** The owner has stated (10 December 2026) that the
+  provider licence allows showing them to others. The licence text is not part
+  of this repository and has not been checked here; the text can be switched off
+  (step 4 below) if that changes.
 - The code is covered by offline automated tests (`uv run pytest -q`).
 
 ### Before sharing the beta
@@ -44,8 +46,8 @@ infrastructure, and materials. What is and is not known:
    data → Freshness**: "Built by code" should match `git rev-parse --short HEAD`.
 3. Read the overview, two or three themes with their passages, a company page,
    and Research and validation, on a phone as well as a desktop.
-4. Confirm the data provider's terms for the transcript excerpts. If they do not
-   allow showing the text to other people, add `site: {transcript_excerpts: false}`
+4. Transcript excerpts are shown by default. If the provider's terms ever stop
+   allowing that, add `site: {transcript_excerpts: false}`
    to the profile's `monitor.yaml` and republish (step 1): transcript passages
    then appear with company, date and speaker role only, and earlier releases,
    which still hold the text, are removed from the site folder.
