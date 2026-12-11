@@ -269,7 +269,7 @@ def _rebuild(a, prof, M) -> int:
         st = M.refresh(state, site, fixtures=a.fixtures, as_of=as_of,
                        ingest_prices=not a.no_ingest,
                        ingest_documents=False if a.no_ingest else None, profile=prof,
-                       claude=not a.no_claude)
+                       claude=not getattr(a, "no_claude", False))
         ok, why = bool(st.get("ok")), st.get("errors")
     except KeyboardInterrupt:
         why, stopped = "stopped from the keyboard", True
