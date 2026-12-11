@@ -25,7 +25,7 @@ Credentials are environment variables. Nothing secret is written to the website.
 | Variable | Used for | Needed |
 |---|---|---|
 | `FMP_API_KEY` | Prices, macro series and call transcripts (Financial Modeling Prep) | Always, for live data |
-| `VOYAGE_API_KEY` | Turning new passages into vectors (Voyage) | Always, for live data, even with `--no-ingest` |
+| `VOYAGE_API_KEY` | Turning new passages into vectors (Voyage) | For a refresh or rebuild on live data, even with `--no-ingest`. Not needed by the read-only reports (`late`, `quality`, `flips`, `bundle`, `feed`, `review`) |
 | `EDGAR_USER_AGENT` | SEC filings. The SEC requires a name and a contact email in every request; without an `@` in this value the download refuses to start | Whenever documents are downloaded |
 | `ANTHROPIC_API_KEY` | Written titles, summaries, topic names and business relationships (Claude) | Optional; without it titles stay as keywords |
 
@@ -289,7 +289,10 @@ month-ends running) and says, change by change, whether that rule would have sho
 late or never shown it. The shadow rule is not in use: the report is computed from the
 status history each time, stores nothing and changes no status. Changes are judged by
 whether the status lasted, never by basket returns, and almost all of the record is
-simulated. `monitor bundle` includes it.
+simulated. `monitor bundle` includes it. The median months held is the true median (the
+mean of the two middle values when the count is even); reports written before 11 Dec 2026
+used the upper of the two, so their median can read higher on the same data. A change made
+at the go-live moment counts as live.
 
 Many changes happen at a month-end where the theme was not found at all (its share is
 zero, which is what moves the comparison). Such a month has no passages, so the share of
@@ -363,7 +366,11 @@ no record should be added.
 "Paid" means the command can make charged or metered calls: FMP downloads,
 Voyage embeddings for text not yet embedded, or Claude calls. Downloads and
 embeddings are cached. Every `monitor` command takes `--profile`, `--state` and
-`--site`; `uv run themegraph <command> --help` lists every option. The last four
+`--site`; `uv run themegraph <command> --help` lists every option. The read-only
+reports stop with "no monitor state at ..." when `--state` names a folder that does
+not exist, so a mistyped path is not reported on as an empty monitor; `--out` creates
+its folder. `--no-ingest` and `--documents` together are refused, because
+`--documents` forces a download. The last four
 rows are the earlier research study ([DESIGN.md](DESIGN.md)), not the monitor.
 
 | Command | What it does | Paid |
@@ -382,7 +389,7 @@ rows are the earlier research study ([DESIGN.md](DESIGN.md)), not the monitor.
 | `monitor bundle` | Write `<state>/review_bundle.zip`: themes, measures, scorecard and run status, no document text | No |
 | `monitor feed`, `monitor review` | Write `<state>/themes_feed.md`; write `<state>/review.md` (similar themes, families, tone) | No |
 | `monitor forward` | Write `<state>/forward_tests.md`: progress of the three forward tests. `--read NAME` reads one result, once, and is refused before 20 events are complete | No |
-| `monitor rebuild` | Print the rebuild plan; with `--confirm`, rebuild | With `--confirm`: FMP, Voyage, Claude |
+| `monitor rebuild` | Print the rebuild plan; with `--confirm`, rebuild. `--no-claude` makes no Claude call (titles and pairs stay waiting) | With `--confirm`: FMP, Voyage, Claude (not with `--no-claude`) |
 | `monitor compare` | Compare this monitor with another profile (`--against`, default `semis`) | No |
 | `ingest fmp-prices`, `fmp-macro`, `fmp-transcripts` | Download one source by hand | Yes: FMP |
 | `ingest edgar`, `ingest ir` | SEC filings; listed company IR documents (`--symbols`) | No |

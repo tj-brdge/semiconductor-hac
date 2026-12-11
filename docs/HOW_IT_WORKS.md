@@ -36,9 +36,12 @@ site always means strongest among these companies.
 - **Overview:** counts, then tables of emerging and strengthening themes, themes
   where companies describe problems, long-running themes, and baskets gaining or
   losing ground against the market.
-- **Themes:** every published theme in one sortable, filterable table.
+- **Themes:** every published theme in one sortable, filterable table. The filter box
+  matches a theme's title, summary, sectors and any of its companies.
 - **A theme page:** headline facts, the basket against its benchmarks, discussion
-  over time, the companies, quoted evidence, and the theme's record.
+  over time, the companies, quoted evidence, and the theme's record. When the theme
+  was not found in the latest month, its company count, share of text and three-month
+  comparison are those of the month it was last found, and are labelled with that month.
 - **Companies:** every covered company and its themes. A company page adds its
   price links, macro links, stated relationships and quotes.
 - **Market structure:** which shares have traded together over the last six
