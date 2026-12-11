@@ -111,7 +111,7 @@ def test_rebuild_moves_the_old_monitor_aside_and_keeps_what_companies_said(tmp_p
     args = _args(tmp_path, True)
     args.no_claude = True          # a rebuild asked to make no Claude call makes none
     assert cli._rebuild(args, TECH, NS(refresh=refresh)) == 0
-    assert seen["claude"] is False
+    assert seen.pop("claude") is False
     assert seen == {"relations": '{"pairs": {"A>B": {}}}', "registry": False}
     names = sorted(p.name for p in tmp_path.iterdir())
     assert len(names) == 4 and names[0] == "site" and names[2] == "state"
