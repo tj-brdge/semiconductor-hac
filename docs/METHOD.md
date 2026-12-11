@@ -100,6 +100,10 @@ Status says whether discussion of a theme is growing, steady or fading: text, no
 
 The overview lists a theme as emerging when `flagged_comparable` is true in any of its last 3 rows,
 or it entered by the emergence route and is `new` or `strengthening`. Headwinds are listed apart.
+The overview's "Emerging" count and the Themes filter "Entered by: Emerging now" both read this
+list, so they show the same themes; "Entered by: Emergence rule" is the wider set of every theme
+that was first published through that route, whatever it is doing now. The problems panel lists
+headwind themes whether or not they also appear in a panel above it.
 
 ## Titles and summaries
 
