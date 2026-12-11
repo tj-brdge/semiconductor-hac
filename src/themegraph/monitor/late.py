@@ -150,12 +150,17 @@ def _pct(x) -> str:
     return "n/a" if x is None else f"{100 * x:.2f}%"
 
 
+def _n(x) -> str:
+    return "n/a" if x is None else str(x)
+
+
 def markdown(rep: dict, names: dict[str, str] | None = None) -> str:
     names = names or {}
     who = lambda s: f"{names[s]} ({s})" if names.get(s) else s  # noqa: E731
     if not rep.get("available"):
         return f"# Late documents\n\n{rep.get('note')}\n"
     docs, months = rep["distinct_documents"], rep["month_ends"]
+    known = [m["share_of_window_text"] for m in months if m["share_of_window_text"] is not None]
     out = ["# Late documents: how much they matter", "",
            "A document is late for a month-end when it was public in that month's "
            f"{rep['window_days']}-day window but was first downloaded after the month-end was "
@@ -176,7 +181,7 @@ def markdown(rep: dict, names: dict[str, str] | None = None) -> str:
             "- Whether each is new or a revised copy of a document already held could not "
             "be checked here."),
            f"- **Largest share of any month's text: "
-           f"{_pct(max((m['share_of_window_text'] or 0) for m in months) if months else None)}.**",
+           f"{_pct(max(known, default=None))}.**",
            "", "## By month-end", "",
            "| Month-end | Late documents | Documents in window | Share of documents | "
            "Share of text | Companies | Truly absent |", "|---|---|---|---|---|---|---|"]
@@ -193,8 +198,9 @@ def markdown(rep: dict, names: dict[str, str] | None = None) -> str:
         e = d.get("earlier_version")
         what = {"new": "**New**: no earlier version was held",
                 "unknown": "not checked"}.get(d["kind"]) or (
-            f"Revised copy: held since {e['first_downloaded']} "
-            f"({e['words']:,} words then, {d['words'] - e['words']:+,} now)")
+            f"Revised copy: first held {e['first_downloaded']} "
+            f"({e['words']:,} words in the copy before this one, "
+            f"{d['words'] - e['words']:+,} now)")
         out.append(f"| {who(d['symbol'])} | {d['doc_type']} | {d['available']} | "
                    f"{d['first_downloaded']} | {d['words']:,} | {d['month_ends_missed']} | "
                    f"{what} |")
@@ -224,7 +230,7 @@ def markdown(rep: dict, names: dict[str, str] | None = None) -> str:
         for r in c["themes"][:12]:
             out.append(f"| {r['title']} (`{r['id']}`{'' if r['published'] else ', unpublished'}) "
                        f"| {r['company_passages_before']} → {r['company_passages_after']} | "
-                       f"{r['theme_passages_before'] or 0} → {r['theme_passages_after']} | "
+                       f"{_n(r['theme_passages_before'])} → {r['theme_passages_after']} | "
                        f"{_pct(r['share_before'])} → {_pct(r['share_after'])} | "
                        f"{r['status_change'] or 'none'} |")
         out.append("")

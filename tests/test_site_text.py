@@ -161,3 +161,59 @@ def test_the_chosen_return_period_is_the_one_shown_as_pressed():
                   ' b.attrs["aria-pressed"])))')
     assert got == ["false", "true", "false"]
     assert "markPeriod(document)" in _function("bindPeriod")
+
+
+def test_a_summary_is_not_cut_at_an_abbreviation():
+    got = _node(_helper("ABBREV") + _helper("firstSentence")
+                + 'console.log(JSON.stringify([firstSentence("Companies describe U.S. export'
+                  ' controls on advanced chips. They expect more."),'
+                  ' firstSentence("Demand from Acme Inc. and its peers is rising. More follows."),'
+                  ' firstSentence("Orders for memory chips fell sharply. Prices followed."),'
+                  ' firstSentence("No full stop here")]))')
+    assert got == ["Companies describe U.S. export controls on advanced chips.",
+                   "Demand from Acme Inc. and its peers is rising.",
+                   "Orders for memory chips fell sharply.", "No full stop here"]
+
+
+def test_counts_of_one_are_singular_and_short_histories_are_not_zero_months():
+    got = _node(_helper("count") + _helper("monthsText")
+                + 'console.log(JSON.stringify([count(1, "price link"), count(0, "theme"),'
+                  ' count(2, "company", "companies"), monthsText(0), monthsText(1),'
+                  ' monthsText(5)]))')
+    assert got == ["1 price link", "0 themes", "2 companies", "Under a month", "1 month",
+                   "5 months"]
+
+
+def test_figures_from_an_earlier_month_are_dated_on_the_theme_page():
+    """A theme not found in the latest month shows the figures of the month it was last
+    found; the page must say which month, and count persistence as of the latest."""
+    got = _node(_helper("staleMeasure") + _helper("persistenceNow") + """
+      const t = {measures: [{t: "2026-09-30", present: true, persistence_12: 9},
+                            {t: "2026-10-31", present: false, persistence_12: 8}]};
+      const m = t.measures[0], fresh = {measures: t.measures.slice(0, 1)};
+      console.log(JSON.stringify([staleMeasure(t, m), persistenceNow(t, m),
+                                  staleMeasure(fresh, m), persistenceNow(fresh, m)]))""")
+    assert got == [True, 8, False, 9]
+    assert "when last found" in APP and "Companies when last found" in APP
+
+
+def test_price_links_that_were_not_computed_are_not_shown_as_none():
+    got = _node("const S = {index: {network: {price_links: [], price_cut: null}}};"
+                + _helper("priceLinksKnown")
+                + "const a = priceLinksKnown(); S.index.network.price_cut = 0.3;"
+                  "console.log(JSON.stringify([a, priceLinksKnown()]))")
+    assert got == [False, True]
+
+
+def test_the_shell_keeps_its_beta_title_and_follows_a_link_to_the_page_already_open():
+    route = _function("route")
+    assert 'const TITLE = "Themegraph (beta)"' in APP and "document.title = TITLE" in route
+    assert '"Themegraph"' not in route and "· Themegraph`" not in APP
+    # a tap on the current page's link fires no hashchange: the menu still closes
+    assert 'if (a.closest("#side")) menu(false);' in APP
+    assert 'if (a.getAttribute("href") === location.hash) route();' in APP
+
+
+def test_the_emerging_tile_links_to_the_themes_it_counts():
+    assert "route=emerging_now" in APP and '["emerging_now", "Emerging now"]' in APP
+    assert 'f.route === "emerging_now" && !emergingNow.has(r.id)' in APP

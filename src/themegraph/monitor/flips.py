@@ -17,12 +17,28 @@ status lasted, never by what the basket returned afterwards.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
+from statistics import median
 
 DISCUSSION = ("stable", "strengthening", "cooling")
 BACK_WITHIN = 3        # a reversal: back to the earlier status within 3 month-ends
 FILING_SHARE = 0.9     # "filing-heavy" at the change, as in the review queue
 CONFIRM = 2            # the shadow rule: the same status at this many month-ends running
+
+
+def _when(t: str) -> datetime:
+    """A stored timestamp as a time. Month-ends are written with a space and the
+    go-live moment with a "T", so the strings themselves do not sort together."""
+    return datetime.fromisoformat(str(t))
+
+
+def _median(xs: list) -> float | int | None:
+    """The median; a whole number stays whole (3, not 3.0)."""
+    if not xs:
+        return None
+    m = median(xs)
+    return int(m) if float(m).is_integer() else m
 
 
 def _title(th: dict) -> str:
@@ -130,7 +146,7 @@ def ledger(reg: dict) -> dict:
             rows.append({
                 "id": th["id"], "title": _title(th), "t": t, "from": frm, "to": to,
                 "ratio": basis.get("ratio"),
-                "record": "live" if go_live and t >= go_live else "simulated",
+                "record": "live" if go_live and _when(t) >= _when(go_live) else "simulated",
                 "months_held": months, "still_holding": not ended,
                 "next": nxt,
                 "reversed": bool(ended and nxt == frm and months <= BACK_WITHIN),
@@ -158,7 +174,7 @@ def ledger(reg: dict) -> dict:
                 "held_longer": sum(r["shadow"] == "shown a month late" for r in sel),
                 "undecided": sum(r["shadow"] == "undecided" for r in sel),
                 "still_holding": len(sel) - len(done),
-                "median_months_held": held[len(held) // 2] if held else None}
+                "median_months_held": _median(held)}
 
     by_month = {m: {"filing_heavy": 0, "other": 0, "theme_not_found": 0}
                 for m in range(1, 13)}
@@ -175,7 +191,7 @@ def ledger(reg: dict) -> dict:
                       if r["filing_share_age_month_ends"] is not None)
         groups[key] = {**summarise(sel),
                        # how old the mix is: 0 for a theme found at the change
-                       "median_age_month_ends": ages[len(ages) // 2] if ages else None,
+                       "median_age_month_ends": _median(ages),
                        "max_age_month_ends": ages[-1] if ages else None}
     return {
         "through": snaps[-1] if snaps else None, "month_ends": len(snaps), "go_live": go_live,
@@ -200,6 +216,10 @@ def _of(n: int, d: int) -> str:
 
 def markdown(rep: dict) -> str:
     a = rep["all"]
+    if not rep["month_ends"]:
+        return ("# Status changes: do they last?\n\nNo month-end has been processed in "
+                "this monitor state, so there is no status history to read.\n")
+    began = str(rep["go_live"])[:10] if rep["go_live"] else "a date not yet recorded"
     out = ["# Status changes: do they last?", "",
            f"Published themes, {rep['month_ends']} month-ends through "
            f"{str(rep['through'])[:10]}. Changes between stable, strengthening and cooling "
@@ -211,7 +231,7 @@ def markdown(rep: dict) -> str:
            "status lasted, never by basket returns.", "",
            f"A reversal is a change followed within {rep['rule']['reversal_within']} "
            "month-ends by a change back. Almost all of this record is simulated: it was "
-           f"rebuilt after the fact, and the live record began on {str(rep['go_live'])[:10]}.",
+           f"rebuilt after the fact, and the live record began on {began}.",
            "", "## What the shadow rule would have done", "",
            "| Record | Changes | Reversed | Held one month-end only: never shown | "
            "Held longer: shown a month late | Not yet decided | Median months held |",

@@ -247,8 +247,10 @@ def quality(reg: dict, vectors: dict | None = None, docs=None, issuers=(),
             k: str(v)[:160] for k, v in (st.get("warnings") or {}).items()},
         "late_document_month_end_counts": late.get("total") if isinstance(late, dict) else None,
         "late_documents_distinct": late.get("distinct") if isinstance(late, dict) else None,
-        "price_gaps": len(st.get("price_gaps") or []),
-        "pending_month_ends": len(st.get("pending_snapshots") or [])}
+        # absent when the run stopped before that check: unknown, not none
+        "price_gaps": len(st["price_gaps"]) if st.get("price_gaps") is not None else None,
+        "pending_month_ends": len(st["pending_snapshots"])
+        if st.get("pending_snapshots") is not None else None}
     return {
         "through": snaps[-1] if snaps else None, "month_ends": len(snaps),
         "inventory": {"published": len(pub), "active": len(act), "by_status": by_status},
@@ -311,7 +313,8 @@ def markdown(q: dict) -> str:
     if run:
         out += [f"| Optional steps that failed in the last run | "
                 f"{len(run['failed_optional_steps'])} |",
-                f"| Price gaps in the last run | {run['price_gaps']} |"]
+                f"| Price gaps in the last run | "
+                f"{'not recorded' if run['price_gaps'] is None else run['price_gaps']} |"]
     out += ["", "Published by status: " + ", ".join(
         f"{k} {v}" for k, v in sorted(inv["by_status"].items(), key=lambda kv: -kv[1])) + ".",
         "", "## What each list means", "",

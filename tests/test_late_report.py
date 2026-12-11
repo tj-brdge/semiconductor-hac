@@ -98,7 +98,8 @@ def test_a_revised_copy_is_not_a_missed_document(tmp_path):
     assert aug["late_documents"] == 2 and aug["new_documents"] == 1
     text = markdown(rep)
     assert "1 were truly absent; 1 are revised copies" in text
-    assert "Revised copy: held since 2026-08-21 (1,400 words then, +100 now)" in text
+    assert ("Revised copy: first held 2026-08-21 (1,400 words in the copy before this one, "
+            "+100 now)") in text
 
 
 def test_the_report_describes_and_does_not_attribute():

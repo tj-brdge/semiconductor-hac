@@ -15,6 +15,20 @@ where the theme was not found has no filing share at the change; the mix when th
 last found is recorded separately with its month and age, and summarised in its own rows.
 No status rule, threshold, basket or stored month-end changed. Tag: display only.
 
+### 2026-12-11 — Bug sweep: figures are dated, unknowns stay unknown
+A read of the site and the reports for wrong or misleading output. What changed in what a
+reader sees: (1) a theme not found in the latest month has its company count, share of text
+and three-month comparison labelled with the month it was last found, on the theme page and
+in its written overview, and "of the last 12 months" is counted as of the latest month;
+(2) the flips report's median is the true median (it was the upper of the two middle values,
+so earlier reports can show a higher figure), and a change on the go-live day is recorded as
+live; (3) price links and price gaps that were not computed are shown as not available, not
+as zero; (4) the "Emerging" tile opens the same themes it counts; (5) the problems panel on
+the overview is no longer thinned by the panels above it. `rebuild --no-claude` now makes no
+Claude call, `--no-ingest --documents` is refused, and the read-only reports need no embedding
+key and refuse a state folder that does not exist. No status rule, threshold, basket, return
+or stored month-end changed. Tag: display only.
+
 ### 2026-12-10 — "Not found this month"; transcript text can be kept off the site
 An active theme whose companies had documents in the latest month, with none of its passages
 among them, carries a "Not found this month" tag beside its status, because that month counts
