@@ -45,6 +45,14 @@ const daysBetween = (x, y) => (x && y ? Math.round((Date.parse(String(y).slice(0
 // Days of observed prices since the live record began; null when unknown or when the
 // prices end before it (never a negative count).
 const liveAgeOf = (goLive, prices) => { const n = daysBetween(goLive, prices); return n == null || n < 0 ? null : n; };
+// Price links come from the market clusters; without them the count is unknown, not zero.
+const priceLinksKnown = () => !!S.index?.network && S.index.network.price_cut != null;
+const count = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+// The discussion figures on a theme page come from the last month the theme was found.
+// When that is not the latest month, the page says which month they are from.
+const staleMeasure = (t, m) => { const last = t.measures?.[t.measures.length - 1]; return !!(m?.t && last?.t && m.t !== last.t); };
+// Months found out of the last twelve is counted every month, found or not: take the latest.
+const persistenceNow = (t, m) => t.measures?.[t.measures.length - 1]?.persistence_12 ?? m.persistence_12;
 const liveAge = () => liveAgeOf(S.index?.go_live, S.index?.data_as_of?.prices);
 // One document is late for every month-end whose window held it, so the month-end
 // counts add up to more than the number of documents. Say both when both are known.
@@ -109,7 +117,8 @@ const bench = () => S.B[0];
 const nameOf = (sym) => S.index?.company_names?.[sym] || sym;
 const coHref = (sym) => `#/company/${encodeURIComponent(sym)}`;
 const company = (sym) => { const n = S.index?.company_names?.[sym]; return `<a class="co" href="${coHref(sym)}">${n ? `${esc(n)} <span class="tk">${esc(sym)}</span>` : `<span class="tk solo">${esc(sym)}</span>`}</a>`; };
-const firstSentence = (t) => { const m = String(t || "").match(/^.{20,}?[.!?](?=\s|$)/); return m ? m[0] : String(t || ""); };
+const ABBREV = /(?:\b[A-Z]|\b(?:Inc|Corp|Co|Ltd|plc|vs|No|St|Mr|Ms|Dr|e\.g|i\.e|approx|est))\.$/;
+const firstSentence = (t) => { const s = String(t || ""); const re = /[.!?](?=\s|$)/g; let m; while ((m = re.exec(s))) { const head = s.slice(0, m.index + 1); if (head.length > 20 && !ABBREV.test(head)) return head; } return s; };
 // Plain words beside every signed difference, so direction never rests on colour.
 // A definition one hover or focus away, so pages carry figures, not paragraphs.
 const help = (text) => `<button type="button" class="help" aria-label="${esc(text)}" data-tip="${esc(text)}">?</button>`;
@@ -194,12 +203,13 @@ function bindPeriod(root, rerender) {
   }));
 }
 
+const monthsText = (n) => (n < 1 ? "Under a month" : `${n} month${n === 1 ? "" : "s"}`);
 function periodReturn(row) {
   const m = row.market;
   if (m.status === "awaiting_entry") return { na: AWAITING_WHY, short: AWAITING };
   if (m.status !== "ok") return { na: m.status === "unavailable" ? "Not valued" : "No prices" };
   const r = m.returns?.[S.period];
-  if (!r) return { na: `${months(m.sessions)} months of prices; not enough for ${PERIODS[S.period][1]}` };
+  if (!r) return { na: `${monthsText(months(m.sessions))} of prices; not enough for ${PERIODS[S.period][1]}` };
   return r;
 }
 
@@ -352,7 +362,7 @@ function overview() {
   const rising = active.filter((r) => !emergingIds.has(r.id) && ["new", "strengthening"].includes(r.status))
     .sort((x, y) => (y.emergence.growth_3m ?? 0) - (x.emergence.growth_3m ?? 0));
   const featured = onePerFamily([...L.emerging.map((id) => by[id]).filter(live), ...rising], shown);
-  const headwinds = onePerFamily((L.headwinds || []).map((id) => by[id]).filter(Boolean), shown);
+  const headwinds = onePerFamily((L.headwinds || []).map((id) => by[id]).filter(Boolean), new Set());
   const established = onePerFamily(L.established.map((id) => by[id]).filter(Boolean), shown);
   const newly = (L.newly_covered || []).map((id) => by[id]).filter(Boolean);
   const list = (ids) => ids.map((id) => by[id]).filter(Boolean);
@@ -372,7 +382,7 @@ function overview() {
       ${notices(true)}
       <div class="stats">
         ${stat("Active themes", active.length, `${T.length} published in all`, "#/themes?status=active")}
-        ${stat("Emerging", n((r) => emergingIds.has(r.id)), "flagged by the emergence rule", "#/themes?status=active&route=emergence&sort=growth")}
+        ${stat("Emerging", n((r) => emergingIds.has(r.id)), "flagged by the emergence rule", "#/themes?status=active&route=emerging_now&sort=growth")}
         ${stat("Strengthening", n((r) => r.status === "strengthening"), "discussion up on three months", "#/themes?status=strengthening")}
         ${stat("Cooling", n((r) => r.status === "cooling"), "discussion down on three months", "#/themes?status=cooling")}
         ${stat("Describing problems", n((r) => r.tone?.direction === "headwind"), "far more problem language than usual", "#/themes?status=active&tone=headwind")}
@@ -389,7 +399,7 @@ function overview() {
         <section class="panel"><div class="panel-head"><h2>New participants ${help("Companies that began discussing a theme in the last three months. Shown only when the theme was already found three months ago.")}</h2></div>
           ${joiners.length ? `<ul class="plain linklist">${joiners.slice(0, 6).map((r) => `<li><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a><span class="sub">+${r.emergence.new_issuers_3m.length}: ${esc(r.emergence.new_issuers_3m.slice(0, 3).map(nameOf).join(", "))}${r.emergence.new_issuers_3m.length > 3 ? "…" : ""}</span></li>`).join("")}</ul>` : `<p class="note">No theme gained a company in three months.</p>`}</section>
         ${G.length ? `<section class="panel"><div class="panel-head"><h2>Topics ${help("Active themes close in meaning, grouped for reading. Each theme keeps its own basket.")}</h2><span class="small muted">${G.length}</span></div>
-          <ul class="plain linklist">${G.slice(0, 6).map((g) => `<li><a href="#/themes?topic=${esc(g.id)}">${esc(g.name)}</a><span class="sub">${g.members.length} themes · ${g.companies.length} companies</span></li>`).join("")}</ul>${G.length > 6 ? `<p class="more"><a href="#/themes?status=active">All topics on Themes →</a></p>` : ""}</section>`
+          <ul class="plain linklist">${G.slice(0, 6).map((g) => `<li><a href="#/themes?topic=${esc(g.id)}">${esc(g.name)}</a><span class="sub">${count(g.members.length, "theme")} · ${g.companies.length} companies</span></li>`).join("")}</ul>${G.length > 6 ? `<p class="more"><a href="#/themes?status=active">All topics on Themes →</a></p>` : ""}</section>`
         : `<section class="panel"><div class="panel-head"><h2>Quiet themes</h2></div><ul class="plain linklist"><li><a href="#/themes?status=cooling">${(L.cooling || []).length} cooling</a></li><li><a href="#/themes?status=inactive">${L.inactive.length} inactive</a><span class="sub">kept with their history</span></li></ul></section>`}
       </div>
       <section class="panel" aria-labelledby="h-hw"><div class="panel-head"><h2 id="h-hw">Where companies describe problems ${help("Far more talk of weak demand, excess inventory or pricing pressure than usual, counted with a fixed phrase list. Whether these baskets go on to lag is being tested, not established.")}</h2>
@@ -427,10 +437,10 @@ function allThemes(params) {
     ${pageHead("Themes", "Active themes. Inactive and merged ones are kept with their history: change Status to see them.", periodControl())}
     ${notices()}
     <form class="toolbar" role="search" onsubmit="return false">
-      <label class="field">Filter<input id="f-q" type="search" placeholder="Theme, company or term" value="${esc(q.q)}"></label>
+      <label class="field">Filter<input id="f-q" type="search" placeholder="Theme, company or keyword" value="${esc(q.q)}"></label>
       <label class="field">Status<select id="f-status">${opts([["active", "Active"], ["all", "All, including inactive"], ...Object.entries(STATUS)], q.status)}</select></label>
       <label class="field">Sector<select id="f-sector">${opts([["", "Any sector"], ...sectors.map((x) => [x, x])], q.sector)}</select></label>
-      <label class="field">Entered by<select id="f-route">${opts([["", "Any"], ["emergence", "Emergence rule"], ["established", "Established (persistent)"], ["newly_covered", "Newly covered"]], q.route)}</select></label>
+      <label class="field">Entered by<select id="f-route">${opts([["", "Any"], ["emerging_now", "Emerging now"], ["emergence", "Emergence rule"], ["established", "Established (persistent)"], ["newly_covered", "Newly covered"]], q.route)}</select></label>
       <label class="field">Kind of news<select id="f-tone">${opts([["", "Any"], ["headwind", "Headwind (problems)"], ["tailwind", "Tailwind (growth)"], ["mixed", "Mixed"]], q.tone)}</select></label>
       ${(S.index.theme_groups || []).length ? `<label class="field">Topic<select id="f-topic">${opts([["", "Any topic"], ...S.index.theme_groups.map((g) => [g.id, g.name])], q.topic)}</select></label>` : ""}
       <label class="field">Title<select id="f-named">${opts([["", "Any"], ["written", "Written title"], ["keywords", "Keyword name only"]], q.named)}</select></label>
@@ -443,6 +453,10 @@ function allThemes(params) {
   let sort = q.sort, dir = q.dir;
   const read = () => ({ q: $("#f-q").value.trim(), status: $("#f-status").value, sector: $("#f-sector").value,
     route: $("#f-route").value, tone: $("#f-tone").value, topic: $("#f-topic")?.value || "", evidence: $("#f-evidence").value, named: $("#f-named").value });
+  const emergingNow = new Set(S.index.lists?.emerging || []);
+  // every company of a theme, not only its five largest, so a ticker finds its themes
+  const companiesOf = {};
+  (S.index.companies || []).forEach((c) => (c.themes || []).forEach((x) => (companiesOf[x.id] ||= []).push(c.symbol, nameOf(c.symbol))));
   const draw = (focusSort) => {
     const f = read();
     const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -450,11 +464,12 @@ function allThemes(params) {
       if (f.status === "active" ? ["inactive", "merged"].includes(r.status) : f.status !== "all" && r.status !== f.status) return false;
       if (f.named && (f.named === "keywords") !== (r.label_source === "keywords")) return false;
       if (f.sector && !(r.sectors || []).includes(f.sector)) return false;
-      if (f.route && r.route !== f.route) return false;
+      if (f.route && f.route !== "emerging_now" && r.route !== f.route) return false;
       if (f.tone && r.tone?.direction !== f.tone) return false;
+      if (f.route === "emerging_now" && !emergingNow.has(r.id)) return false;
       if (f.topic && r.group?.id !== f.topic) return false;
       if (f.evidence && (f.evidence === "missing") !== !!stale(r)) return false;
-      const hay = [r.title, r.summary, r.name, r.id, ...(r.sectors || []), ...(r.key_constituents || []).flatMap((c) => [c.symbol, nameOf(c.symbol)])].join(" ").toLowerCase();
+      const hay = [r.title, r.summary, r.name, r.id, ...(r.sectors || []), ...(r.key_constituents || []).flatMap((c) => [c.symbol, nameOf(c.symbol)]), ...(companiesOf[r.id] || [])].join(" ").toLowerCase();
       return words.every((w) => hay.includes(w));
     }), sort, dir);
     const nActive = S.index.themes.filter((r) => !["inactive", "merged"].includes(r.status)).length;
@@ -553,9 +568,9 @@ function themeStats(t, m, B, held, others) {
   const g = m.growth_3m, ex = r ? r[`excess_vs_${b}`] : null;
   const row = S.byId[t.id] || {}, tt = t.trading_together?.now, tone = row.tone?.direction, ob = t.observation;
   return `<div class="stats">
-    ${stat("Discussion", esc(STATUS[t.status] || t.status), ob && !ob.current ? `Carried from ${esc(fmtDate(ob.last_observed, true))}: no recent evidence` : g == null ? "No three-month comparison yet" : `Latest month ${g.toFixed(2)}× its share three months ago`)}
-    ${stat("Companies", m.n_issuers ?? "—", held.length ? `${held.length} held in the basket${others.length ? `, ${others.length} discussing only` : ""}` : "No basket yet")}
-    ${stat("Share of text", share(m.share, 1), `Discussed in ${m.persistence_12 ?? "—"} of the last 12 months`)}
+    ${stat("Discussion", esc(STATUS[t.status] || t.status), ob && !ob.current ? `Carried from ${esc(fmtDate(ob.last_observed, true))}: no recent evidence` : g == null ? "No three-month comparison yet" : `${staleMeasure(t, m) ? esc(fmtDate(m.t, true)) : "Latest month"} ${g.toFixed(2)}× its share three months ago`)}
+    ${stat(staleMeasure(t, m) ? "Companies when last found" : "Companies", m.n_issuers ?? "—", held.length ? `${held.length} held in the basket${others.length ? `, ${others.length} discussing only` : ""}` : "No basket yet")}
+    ${stat("Share of text", share(m.share, 1), `${staleMeasure(t, m) ? `In ${esc(fmtDate(m.t, true))}, when last found. ` : ""}Discussed in ${persistenceNow(t, m) ?? "—"} of the last 12 months`)}
     ${stat(r ? `Basket · ${r === R["12m"] ? "12 months" : "since start"}` : "Basket", r ? pct(r.theme) : "—", r ? `${basisTag(r.basis)} ${esc(fmtDate(r.start))} – ${esc(fmtDate(r.end))}` : t.performance.status === "awaiting_entry" ? `${AWAITING}: no return exists yet` : esc(t.performance.note || "Not valued yet"))}
     ${stat(`Against ${esc(b)}`, r ? pts(ex) : "—", r ? `${esc(b)} ${esc(plainPct(r[b]))} over the same days` : "")}
     ${tt ? stat("Co-movement", tt.informative ? esc(TOGETHER[tt.verdict] || tt.verdict) : "Cannot be judged", "Six months, beyond the market, against random baskets") : ""}
@@ -610,8 +625,8 @@ async function themePage(id, token) {
   const rec = R.reconstructed, live = R.live;
   const seriesNote = p.status !== "ok" ? "" :
     `${rec ? `Simulated from ${fmtDate(rec.start)} to ${fmtDate(rec.end)}: what the published rule would have held, reconstructed from history.` : ""}
-     ${live ? `Live since ${fmtDate(live.start)}: prices observed after the theme was published on ${fmtDate(t.published_at)}.` : `No live prices yet: the theme was published on ${fmtDate(t.published_at)}.`}`;
-  document.title = `${t.title} · Themegraph`;
+     ${live ? `Live after ${fmtDate(live.start)}: prices observed after the theme was published on ${fmtDate(t.published_at)}.` : `No live prices yet: the theme was published on ${fmtDate(t.published_at)}.`}`;
+  document.title = `${t.title} · ${TITLE}`;
   const versions = t.basket_versions.map((v, i) => {
     const prev = new Set(i ? t.basket_versions[i - 1].constituents.map((c) => c.symbol) : []);
     const cur = v.constituents.map((c) => c.symbol);
@@ -686,9 +701,9 @@ async function themePage(id, token) {
         <div id="disc-chart"></div><p class="sr" aria-live="polite" id="disc-readout"></p>
         <p class="note">Markers are status changes, decided at each month-end looking back (three months against the three before), so one large month can move the status twice.${t.measures.slice(-36).some((r) => !r.present && r.observed === false) ? " <b>Breaks in the line are missing evidence</b>, not zero: too few of the theme's companies had documents that month. Zero means the documents were there and the theme was not found." : ""}</p>
         <dl class="dl cols">
-          <dt>Latest month vs 3 months ago</dt><dd>${m.growth_3m == null ? "No comparison yet" : `${m.growth_3m.toFixed(2)}× (share of comparable companies' text; one month against one month, so it can differ from the status)`}</dd>
-          <dt>Share of text</dt><dd>${share(m.share, 1)} of passages in the last six months</dd>
-          <dt>Persistence</dt><dd>Discussed in ${m.persistence_12 ?? "—"} of the last 12 months${t.first_seen && t.published_snapshot && t.first_seen.slice(0, 7) < t.published_snapshot.slice(0, 7) ? ` (first seen ${esc(fmtDate(t.first_seen, true))}, before it was published)` : ""}</dd>
+          <dt>${staleMeasure(t, m) ? `${esc(fmtDate(m.t, true))} vs 3 months earlier` : "Latest month vs 3 months ago"}</dt><dd>${m.growth_3m == null ? "No comparison yet" : `${m.growth_3m.toFixed(2)}× (share of comparable companies' text; one month against one month, so it can differ from the status)`}</dd>
+          <dt>Share of text</dt><dd>${share(m.share, 1)} of passages in the ${staleMeasure(t, m) ? `six months to ${esc(fmtDate(m.t, true))}, when the theme was last found` : "last six months"}</dd>
+          <dt>Persistence</dt><dd>Discussed in ${persistenceNow(t, m) ?? "—"} of the last 12 months${t.first_seen && t.published_snapshot && t.first_seen.slice(0, 7) < t.published_snapshot.slice(0, 7) ? ` (first seen ${esc(fmtDate(t.first_seen, true))}, before it was published)` : ""}</dd>
           <dt>Sources</dt><dd>${share(mgmt)} management · ${share(roles.filing)} filings · ${share(roles.analyst_question)} analyst questions</dd>
           <dt>Entered</dt><dd>${esc(fmtDate(t.published_snapshot))}, via the ${{ emergence: "emergence rule", established: "established-theme rule", newly_covered: "newly-covered rule" }[t.route] || esc(t.route)}</dd>
           ${m.recently_added?.length ? `<dt>Recently added</dt><dd>${esc(m.recently_added.map(nameOf).join(", "))}: shown, but not counted in growth until they have enough history</dd>` : ""}
@@ -802,6 +817,7 @@ function mountChart(t) {
   events.forEach((e) => {
     const early = e.date.slice(0, 10) < t.basket_versions[0].snapshot.slice(0, 10);
     e.at = early ? -1 : sessionIn(all, e);
+    e.pending = !early && e.at === -1;      // decided, not bought yet: no session on or after it
     e.pre = early && pre.length && e.date.slice(0, 10) >= pre[0].date ? sessionIn(pre, e) : -1;
   });
   const DASH = ["6 4", "2 3", "9 3 2 3"];
@@ -831,7 +847,7 @@ function mountChart(t) {
       announce: (s) => { $("#readout").textContent = s; }, markers });
     const early = events.filter((e) => e.at >= 0 && e.at < start);
     $("#events-note").textContent = events.length ? [
-      ...events.map((e) => `${e.label}: ${fmtDate(e.date)}${e.at === 0 ? " (the basket starts here)" : e.at === -1 ? (head.length && e.pre >= 0 ? " (before the basket existed; shown on the hindsight stretch)" : " (before the basket existed, so not on the basket line)") : ""}`),
+      ...events.map((e) => `${e.label}: ${fmtDate(e.date)}${e.at === 0 ? " (the basket starts here)" : e.pending ? " (decided; it is bought at the next close, so it is not on the line yet)" : e.at === -1 ? (head.length && e.pre >= 0 ? " (before the basket existed; shown on the hindsight stretch)" : " (before the basket existed, so not on the basket line)") : ""}`),
       early.length ? `${early.length === 1 ? "One event is" : "Some events are"} before this range; choose All to see ${early.length === 1 ? "it" : "them"}` : ""].filter(Boolean).join(". ") + "." : "";
     $("#hind-note").textContent = head.length ? `Hindsight: the ${H.companies.length} companies in the first basket, held equally from ${fmtDate(H.start)}, ${plainPct(H.theme_return)} by the day the basket started (${B.map((b) => `${b} ${plainPct(H[`${b}_return`])}`).join(", ")}). They were chosen with information from that day, so nobody could have held them; this stretch is not part of any return on this page.${H.left_out.length ? ` Left out for lack of prices: ${H.left_out.join(", ")}.` : ""}` : "";
     // Headline numbers: the basket's own days only.
@@ -992,7 +1008,7 @@ function companyPage(sym) {
     return;
   }
   const name = nameOf(sym), b = bench();
-  document.title = `${name} · Themegraph`;
+  document.title = `${name} · ${TITLE}`;
   const net = S.index.network, mc = S.index.market_clusters, X = S.index.company_macro;
   const leaf = (mc?.leaves || []).find((l) => l.symbol === sym);
   const cl = leaf?.cluster ? (mc.clusters || []).find((x) => x.id === leaf.cluster) : null;
@@ -1015,7 +1031,7 @@ function companyPage(sym) {
         ${stat("Themes held in", held.length, "in the theme's basket")}
         ${stat("Discussing only", c.themes.length - held.length, "talks about it; not held")}
         ${stat("Market cluster", cl ? esc(cl.name || `Cluster ${cl.id}`) : "None", cl ? `with ${cl.size - 1} other ${cl.size - 1 === 1 ? "company" : "companies"}` : mc?.available ? "no group above the cut" : "not available", "#/clusters")}
-        ${stat("Price links", net ? price.length : "—", net?.price_cut != null ? `correlation beyond ${esc(net.window.index)} above ${net.price_cut.toFixed(2)}` : "")}
+        ${stat("Price links", priceLinksKnown() ? price.length : "—", !priceLinksKnown() ? "not available in this release" : net?.price_cut != null ? `correlation beyond ${esc(net.window.index)} above ${net.price_cut.toFixed(2)}` : "")}
         ${S.index.business ? stat("Stated relationships", biz.length, "named by this or another covered company") : ""}
       </div>
       <div class="grid g-main">
@@ -1032,7 +1048,7 @@ function companyPage(sym) {
             <div class="quotes">${said.slice(0, 6).map((r) => `<div class="quote ${esc(r.quote.role)}"><div class="src"><span class="tag ${r.quote.role === "analyst_question" ? "q" : ""}">${esc(ROLE[r.quote.role] || r.quote.role || "")}</span><span>${esc(fmtDate(r.quote.date))}</span><a href="#/theme/${esc(r.id)}">${esc(r.title)}</a></div>${quoteBody(r.quote)}</div>`).join("")}</div></section>` : ""}
         </div>
         <div class="stackv">
-          <section class="panel"><div class="panel-head"><div><h2>Trades with</h2><p class="note">${net ? `Stocks whose returns moved with this one beyond ${esc(net.window.index)}, ${esc(fmtDate(net.window.start))} – ${esc(fmtDate(net.window.end))}. Co-movement is not evidence of a business relationship.` : "Not available in this release."}</p></div></div>
+          <section class="panel"><div class="panel-head"><div><h2>Trades with</h2><p class="note">${priceLinksKnown() ? `Stocks whose returns moved with this one beyond ${esc(net.window.index)}, ${esc(fmtDate(net.window.start))} – ${esc(fmtDate(net.window.end))}. Co-movement is not evidence of a business relationship.` : "Not available in this release."}</p></div></div>
             ${cl ? `<p class="small"><b>${esc(cl.name || `Cluster ${cl.id}`)}</b> <span class="muted">(cluster ${cl.id})</span>: <span class="tickers">${cl.members.filter((x) => x !== sym).map((x) => `<a href="${coHref(x)}">${esc(x)}</a>`).join(" · ")}</span></p>` : ""}
             ${price.length ? `<div class="table-wrap"><table class="dense"><thead><tr><th>Company</th><th class="num">Correlation beyond ${esc(net.window.index)}</th></tr></thead><tbody>${price.slice(0, 12).map(([o, v]) => `<tr><td>${company(o)}</td><td class="num">${v.toFixed(2)}</td></tr>`).join("")}</tbody></table></div>${price.length > 12 ? `<p class="note" style="margin-top:6px">${price.length - 12} more on <a href="#/network">Relationships</a>.</p>` : ""}` : net ? `<p class="empty">No price link above the cut.</p>` : ""}</section>
           ${X?.available ? `<section class="panel"><div class="panel-head"><div><h2>Rates, oil, inflation and the dollar</h2><p class="note">How the stock moved over each time frame when a factor rose, beyond ${esc(X.index)} and the other factors. <b>Bold</b> is larger than in 95% of trials with the factor history slid out of step. A description of the past, not a forecast.</p></div></div>
@@ -1108,7 +1124,7 @@ function networkPage() {
   const opts = (list) => list.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
   $("#main").innerHTML = `
     ${pageHead("Relationships", "How the monitored companies connect: by trading together, by talking about the same themes, and by what they say about doing business with each other. The three kinds of link are separate: a price link is not evidence of a business relationship.")}
-      <p class="note">${net.price_links.length} price links${net.price_cut != null ? ` (correlation beyond ${esc(net.window.index)} above ${net.price_cut.toFixed(2)}, ${esc(fmtDate(net.window.start))} – ${esc(fmtDate(net.window.end))})` : ""} and ${net.discussion_links.length} discussion links (both companies discuss the same active theme this month). Companies that sit close together are linked, directly or through others; distance has no other meaning.</p>
+      <p class="note">${!priceLinksKnown() ? "Price links are not available in this release" : count(net.price_links.length, "price link")}${net.price_cut != null ? ` (correlation beyond ${esc(net.window.index)} above ${net.price_cut.toFixed(2)}, ${esc(fmtDate(net.window.start))} – ${esc(fmtDate(net.window.end))})` : ""} and ${count(net.discussion_links.length, "discussion link")} (both companies discuss the same active theme this month). Companies that sit close together are linked, directly or through others; distance has no other meaning.</p>
     ${notices()}
     <section class="panel">
       <form class="controls" onsubmit="return false">
@@ -1160,7 +1176,7 @@ function networkPage() {
     net.nodes.forEach((n) => {
       const on = !focus || lit.has(n.symbol);
       const g = svgEl("g", { class: `nn${on ? "" : " off"}${n.symbol === picked ? " picked" : ""}`, tabindex: "0", role: "button",
-        "aria-label": `${n.symbol}, ${n.sector || "no sector"}, ${n.themes.length} themes, ${nb[n.symbol].price.length} price links` }, svg);
+        "aria-label": `${n.symbol}, ${n.sector || "no sector"}, ${count(n.themes.length, "theme")}${priceLinksKnown() ? `, ${count(nb[n.symbol].price.length, "price link")}` : ""}` }, svg);
       svgEl("circle", { cx: X(n), cy: Y(n), r: (small ? 3 : 4) + (small ? 3 : 5) * Math.sqrt(n.degree / maxDeg) }, g);
       if (all || (focus ? lit.has(n.symbol) : n.degree >= labelCut)) {
         const t = svgEl("text", { x: X(n), y: Y(n) - 9 - 5 * Math.sqrt(n.degree / maxDeg), "text-anchor": "middle" }, g);
@@ -1366,7 +1382,7 @@ function researchPage() {
   const T = S.index.themes, U = S.U, a = S.index.data_as_of || {}, st = S.status || {};
   const valued = T.filter((r) => r.market?.status === "ok");
   const byBasis = (k) => valued.filter((r) => r.basis === k).length;
-  const days = daysBetween;
+  const days = liveAgeOf;
   const liveDays = days(S.index.go_live, a.prices);
   const F = S.index.forward_tests || [];
   const ft = (name) => { const r = F.find((x) => x.test === name); const label = name.replace(/^./, (c) => c.toUpperCase());
@@ -1387,9 +1403,9 @@ function researchPage() {
   $("#main").innerHTML = `
     ${pageHead("Research and validation", "What this system measures, how each measure is checked, and what has not been established. Read this before relying on anything else here.")}
     ${notices(true)}
-    <div class="notice warn" role="note"><span class="icon" aria-hidden="true">!</span><div><b>Nothing on this site has been shown to predict returns.</b> It is a monitoring and research tool. The only evidence that will count is the forward tests below, which use live data only and have not yet been read.</div></div>
+    <div class="notice warn" role="note"><span class="icon" aria-hidden="true">!</span><div><b>Nothing on this site has been shown to predict returns.</b> It is a monitoring and research tool. The only evidence that will count is the forward tests below, which use live data only${F.some((x) => x.adjusted) ? "; each test's result is shown as it is read" : " and have not yet been read"}.</div></div>
     <div class="stats">
-      ${stat("Live since", esc(fmtDate(S.index.go_live)), liveDays == null ? "" : `${liveDays} days of observed prices`)}
+      ${stat("Live since", esc(fmtDate(S.index.go_live)), liveDays == null ? "" : `${liveDays} day${liveDays === 1 ? "" : "s"} of observed prices`)}
       ${stat("Baskets valued", valued.length, `of ${T.length} published themes`)}
       ${stat("Simulated only", byBasis("reconstructed"), "no day observed after publication")}
       ${stat("Simulated and live", byBasis("mixed"), "history rebuilt, then observed")}
@@ -1442,6 +1458,15 @@ function researchPage() {
           <dt>Release</dt><dd class="mono">${esc(S.index.release)}</dd></dl></section>
     </div>`;
 }
+
+// A link to the address already showing fires no hashchange: close the menu and go to
+// its section anyway.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.('a[href^="#/"]');
+  if (!a) return;
+  if (a.closest("#side")) menu(false);
+  if (a.getAttribute("href") === location.hash) route();
+});
 
 // In-page jumps (the URL hash is the route, so sections are reached by scrolling).
 document.addEventListener("click", (e) => {
@@ -1513,6 +1538,7 @@ function bindSearch() {
   });
 }
 
+const TITLE = "Themegraph (beta)";
 async function route() {
   const token = ++S.nav;
   S.chart?.destroy(); S.chart = null;
@@ -1522,9 +1548,10 @@ async function route() {
   const [full, query] = h.slice(1).split("?");
   const [path, anchor] = full.split("#");
   const params = new URLSearchParams(query || "");
+  document.title = TITLE;
   let m = path.match(/^\/theme\/(.+)$/);
-  if (m) { setNav("themes"); await themePage(decodeURIComponent(m[1]), token); return; }
-  document.title = "Themegraph";
+  if (m) { setNav("themes"); await themePage(decodeURIComponent(m[1]), token); if (token === S.nav) $("#main").removeAttribute("aria-busy"); return; }
+  $("#main").removeAttribute("aria-busy");
   if ((m = path.match(/^\/company\/(.+)$/))) { setNav("companies"); companyPage(decodeURIComponent(m[1])); }
   else if (path === "/themes") { setNav("themes"); allThemes(params); }
   else if (path === "/method") { setNav("method"); method(); }

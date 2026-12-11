@@ -62,8 +62,10 @@ def _month_ends(start, end) -> list[pd.Timestamp]:
 
 
 def load_inputs(fixtures: bool, as_of: dt.date, log=print,
-                profile: Profile | None = None) -> dict:
-    """Data, configuration and universe for one refresh of `profile`."""
+                profile: Profile | None = None, embedder: bool = True) -> dict:
+    """Data, configuration and universe for one refresh of `profile`. A report that
+    only reads what is stored passes `embedder=False`: it embeds nothing, so it
+    needs no embedding key."""
     profile = profile or load_profile(DEFAULT)
     if fixtures:
         from .. import synthetic as S
@@ -94,7 +96,7 @@ def load_inputs(fixtures: bool, as_of: dt.date, log=print,
     if past:
         prices, docs = cut_inputs(prices, docs, as_of)
     return {"cfg": cfg, "universe": u, "prices": prices,
-            "docs": docs, "embedder": make_embedder(cfg.embedding),
+            "docs": docs, "embedder": make_embedder(cfg.embedding) if embedder else None,
             # A month with no CPI figure counts as "nothing published" (macro.py).
             "factors": load_factors(store, cfg, fill_unpublished=3,
                                     as_of=as_of if past else None),

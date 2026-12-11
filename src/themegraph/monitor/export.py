@@ -238,11 +238,19 @@ def theme_overview(doc: dict) -> list[dict]:
         tot = sum(by.values()) or 1
         top = sorted(by.items(), key=lambda kv: -kv[1])[:3]
         lead = _list([f"{s} ({n / tot:.0%})" for s, n in top])
-        txt = (f"{m.get('n_issuers', len(m.get('issuers', [])))} companies discuss it, in "
-               f"{_list(m.get('sectors', [])) or 'one sector'}. Most of the discussion comes "
-               f"from {lead}.")
+        # A theme not found in the latest month is described as of the month it was
+        # last found, and the text says so: those figures are not the current ones.
+        stale = m["t"] != doc["measures"][-1]["t"]
+        n = m.get("n_issuers", len(m.get("issuers", [])))
+        txt = ((f"When it was last found ({_month(m['t'])}), {n} companies discussed it, in "
+                f"{_list(m.get('sectors', [])) or 'one sector'}. Most of the discussion came "
+                f"from {lead}.") if stale else
+               (f"{n} companies discuss it, in "
+                f"{_list(m.get('sectors', [])) or 'one sector'}. Most of the discussion comes "
+                f"from {lead}."))
         if m.get("new_issuers_3m"):
-            txt += f" New in the last three months: {_list(m['new_issuers_3m'])}."
+            txt += (f" New in the three months to {_month(m['t'])}: " if stale else
+                    " New in the last three months: ") + f"{_list(m['new_issuers_3m'])}."
         if m.get("recently_added"):
             txt += (f" Recently added to coverage, shown but not yet counted in growth: "
                     f"{_list(m['recently_added'])}.")
@@ -261,7 +269,8 @@ def theme_overview(doc: dict) -> list[dict]:
     pres = [r for r in doc["measures"][-12:] if r.get("present")]
     if pres:
         peak = max(pres, key=lambda r: r.get("share", 0))
-        txt += (f" It was discussed in {m.get('persistence_12', len(pres))} of the last 12 "
+        months = doc["measures"][-1].get("persistence_12", len(pres))   # as of the latest month
+        txt += (f" It was discussed in {months} of the last 12 "
                 f"months, with its largest share of all monitored text "
                 f"({peak['share']:.1%}) in {_month(peak['t'])}.")
     if m.get("growth_3m") is not None:

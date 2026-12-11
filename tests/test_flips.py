@@ -62,7 +62,7 @@ def test_each_change_is_recorded_with_whether_it_lasted():
     assert (last["record"], last["shadow"], last["months_held"]) == ("live", "undecided", 1)
     assert rep["all"] == {"changes": 4, "reversed": 1, "held_one_month_end": 1,
                           "held_longer": 2, "undecided": 1, "still_holding": 2,
-                          "median_months_held": 8}
+                          "median_months_held": 4.5}       # of 1 and 8
     assert rep["live"]["changes"] == 1 and rep["filing_heavy"]["changes"] == 1
     assert rep["shadow_changes"] == 1           # only t2's lasting move to cooling
     assert rep["by_month_of_year"][5] == {"filing_heavy": 1, "other": 0, "theme_not_found": 0}
@@ -120,3 +120,22 @@ def test_the_report_changes_nothing_and_says_what_it_is():
     assert "The published rule made 4 changes; the shadow rule would have made 1." in text
     assert "| 2026-05-28 | spike (`t1`) | stable → strengthening | 1.31 | simulated | 1 | " \
            "back to stable | never shown |" in text
+
+
+def test_the_median_is_the_middle_and_the_go_live_day_counts_as_live():
+    reg = _reg()
+    # go-live is written with a "T" and month-ends with a space: same moment, live
+    reg["go_live"] = S[11].replace(" ", "T")
+    rep = ledger(reg)
+    by = {(r["id"], r["t"]): r for r in rep["changes"]}
+    assert by[("t2", S[11])]["record"] == "live"
+    assert by[("t2", S[3])]["record"] == "simulated"
+    # completed changes held 1 and 8 month-ends: the median is 4.5, not the larger one
+    held = sorted(r["months_held"] for r in rep["changes"] if not r["still_holding"])
+    assert len(held) % 2 == 0 and rep["all"]["median_months_held"] == sum(
+        held[len(held) // 2 - 1:len(held) // 2 + 1]) / 2
+
+
+def test_an_empty_state_is_reported_as_empty():
+    text = markdown(ledger({"snapshots": [], "themes": {}}))
+    assert "No month-end has been processed" in text and "None" not in text

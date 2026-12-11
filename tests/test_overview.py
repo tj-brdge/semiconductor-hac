@@ -125,3 +125,16 @@ def test_company_index_lists_basket_and_discussion_membership():
                                     "weight_now": 0.6}]  # the inactive theme is left out
     assert rows["C"]["themes"][0]["in_basket"] is False   # discusses it, not held
     assert rows["D"]["themes"] == [] and rows["D"]["sector"] == "S2"
+
+
+def test_a_theme_not_found_this_month_is_described_as_of_the_month_it_was_last_found():
+    d = _doc()
+    d["measures"] = d["measures"] + [{"t": "2021-07-31", "present": False, "observed": True,
+                                      "share": 0.0, "persistence_12": 8}]
+    ov = {p["heading"]: p["text"] for p in theme_overview(d)}
+    who = ov["Who discusses it"]
+    assert who.startswith("When it was last found (Jun 2021), 3 companies discussed it")
+    assert "New in the three months to Jun 2021: C." in who and "discuss it, in" not in who
+    # months found out of twelve is counted as of the latest month, not the last found one
+    assert "discussed in 8 of the last 12 months" in ov["How it has developed"]
+    assert "when last seen (Jun 2021)" in ov["How it has developed"]

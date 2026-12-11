@@ -117,3 +117,9 @@ def test_sources_and_the_last_run_are_reported_when_given():
            "No earnings-call transcript in the window; Filings begin 2026-10-02" in text
     assert "18 distinct documents, 81 month-end counts" in text
     assert "- Optional step failed: labels: TypeError" in text
+
+
+def test_a_check_the_last_run_did_not_reach_is_unknown_not_zero():
+    q = quality(_reg(), status={"ok": False})     # the run stopped before the price check
+    assert q["run"]["price_gaps"] is None and q["run"]["pending_month_ends"] is None
+    assert "| Price gaps in the last run | not recorded |" in markdown(q)

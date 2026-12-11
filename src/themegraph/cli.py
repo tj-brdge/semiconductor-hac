@@ -268,7 +268,8 @@ def _rebuild(a, prof, M) -> int:
         as_of = dt.date.fromisoformat(a.as_of) if a.as_of else None
         st = M.refresh(state, site, fixtures=a.fixtures, as_of=as_of,
                        ingest_prices=not a.no_ingest,
-                       ingest_documents=False if a.no_ingest else None, profile=prof)
+                       ingest_documents=False if a.no_ingest else None, profile=prof,
+                       claude=not a.no_claude)
         ok, why = bool(st.get("ok")), st.get("errors")
     except KeyboardInterrupt:
         why, stopped = "stopped from the keyboard", True
@@ -332,6 +333,14 @@ def _load_universe(prof):
     return load_universe(prof.universe)
 
 
+READ_ONLY = ("late", "flips", "quality", "bundle", "feed", "review")   # reports
+
+
+def _write(out, text: str) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text)
+
+
 def cmd_monitor(a):
     """Theme monitor: refresh the inventory and data feed, or serve the dashboard."""
     from .monitor import refresh as M
@@ -339,6 +348,12 @@ def cmd_monitor(a):
     prof = load_profile(a.profile or ACTIVE)
     a.state = a.state or str(prof.state)
     a.site = a.site or str(prof.site)
+    if getattr(a, "no_ingest", False) and getattr(a, "documents", False):
+        sys.exit("--no-ingest and --documents contradict each other: "
+                 "--documents forces a download")
+    if a.action in READ_ONLY and not a.fixtures and not Path(a.state).is_dir():
+        # a mistyped --state must not be created empty and reported on as if it were real
+        sys.exit(f"no monitor state at {a.state}")
     if a.action == "refresh":
         as_of = dt.date.fromisoformat(a.as_of) if a.as_of else None
         if a.fixtures and as_of is None:
@@ -459,7 +474,7 @@ def cmd_monitor(a):
         from .monitor import late as L
         from .monitor.registry import Registry
         as_of = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date.today()
-        d = M.load_inputs(a.fixtures, as_of, profile=prof)
+        d = M.load_inputs(a.fixtures, as_of, profile=prof, embedder=False)
         reg = Registry(Path(a.state), id_prefix=prof.id_prefix)
         days = load_pipeline(prof.pipeline).text.window_days
         history = None
@@ -470,7 +485,7 @@ def cmd_monitor(a):
         rep = L.late_report(d["docs"], reg.data, days, history=history)
         text = L.markdown(rep, {i.symbol: i.name for i in d["universe"].issuers if i.name})
         out = Path(a.out) if a.out else Path(a.state) / "late_documents.md"
-        out.write_text(text)
+        _write(out, text)
         print("\n".join(text.splitlines()[:40]))
         print(f"\nwritten to {out}")
         return
@@ -488,7 +503,7 @@ def cmd_monitor(a):
         from .monitor import quality as Q
         from .monitor.registry import Registry
         as_of = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date.today()
-        d = M.load_inputs(a.fixtures, as_of, profile=prof)
+        d = M.load_inputs(a.fixtures, as_of, profile=prof, embedder=False)
         reg = Registry(Path(a.state), id_prefix=prof.id_prefix)
         sp = Path(a.site) / "data" / "status.json"
         text = Q.write(Path(a.state), reg, d["docs"], d["universe"].issuers,
@@ -510,7 +525,7 @@ def cmd_monitor(a):
         from .monitor.feed import feed
         text = feed(Path(a.state), Path(a.site), mcfg=load_monitor(prof.monitor))
         out = Path(a.out) if a.out else Path(a.state) / "themes_feed.md"
-        out.write_text(text)
+        _write(out, text)
         print("\n".join(text.splitlines()[:14]))
         print(f"\nwritten to {out}")
         return
@@ -519,7 +534,7 @@ def cmd_monitor(a):
         from .monitor.review import review_report
         text = review_report(Path(a.state), load_monitor(prof.monitor))
         out = Path(a.out) if a.out else Path(a.state) / "review.md"
-        out.write_text(text)
+        _write(out, text)
         print(text)
         print(f"\nwritten to {out}")
         return
