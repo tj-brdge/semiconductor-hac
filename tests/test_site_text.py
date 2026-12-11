@@ -147,3 +147,17 @@ def test_a_theme_observed_and_not_found_is_told_apart_from_one_discussed_less():
     assert "Not found this month" in got[0] and "different from the theme being" in got[0]
     assert got[1] == "" and "Not found for 2 months" in got[2]
     assert got[3] == got[4] == got[5] == ""
+
+
+def test_the_chosen_return_period_is_the_one_shown_as_pressed():
+    """The Themes page redraws only its table, so the period buttons must be re-marked
+    after a click or the highlight stays on the old choice."""
+    fake = ('const mk = (p) => ({dataset: {period: p}, attrs: {},'
+            ' setAttribute(k, v) { this.attrs[k] = v; }});'
+            'const btns = ["3m", "6m", "12m"].map(mk);'
+            'const root = {querySelectorAll: () => btns}; const S = {period: "6m"};')
+    got = _node(fake + _helper("markPeriod")
+                + 'markPeriod(root); console.log(JSON.stringify(btns.map((b) =>'
+                  ' b.attrs["aria-pressed"])))')
+    assert got == ["false", "true", "false"]
+    assert "markPeriod(document)" in _function("bindPeriod")

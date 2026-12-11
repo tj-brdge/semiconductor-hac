@@ -182,11 +182,14 @@ function periodControl() {
     Object.entries(PERIODS).map(([k, [lab, long]]) => `<button type="button" data-period="${k}" aria-pressed="${S.period === k}" aria-label="${long} returns">${lab}</button>`).join("")}</div></div>`;
 }
 
+const markPeriod = (root) => root.querySelectorAll("[data-period]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.period === S.period)));
 function bindPeriod(root, rerender) {
   root.querySelectorAll("[data-period]").forEach((b) => b.addEventListener("click", () => {
     S.period = b.dataset.period;
     store.set("tm.period", S.period);
     rerender();
+    // A page that redraws only its table keeps the old buttons: mark the chosen one here.
+    markPeriod(document);
     $(`[data-period="${S.period}"]`)?.focus();
   }));
 }
